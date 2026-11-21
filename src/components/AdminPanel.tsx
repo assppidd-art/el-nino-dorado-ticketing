@@ -1,0 +1,504 @@
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Shield, Search, Eye, Check, X, Clock, CheckCircle2, XCircle, Theater, Users, TrendingUp, LogOut, ImageOff, Loader2, DollarSign, Phone, Mail, QrCode, Download, Printer, ScanLine, CalendarDays, Store, UserPlus } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { supabase } from '@/lib/supabaseClient';
+import { type OrderRow, type TicketRow, type ReservationStatus, type Attendee, COMMISSION_TEATRO, COMMISSION_GRUPO, PREVENTA_PRICE } from '@/types';
+
+type StatusFilter = 'Todas' | ReservationStatus;
+interface AdminPanelProps { onLogout: () => void; onNavigateToScanner: () => void; }
+
+export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanelProps) {
+  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<StatusFilter>('Todas');
+  const [search, setSearch] = useState('');
+  const [viewingReceipt, setViewingReceipt] = useState<OrderRow | null>(null);
+  const [viewingTickets, setViewingTickets] = useState<OrderRow | null>(null);
+  const [ticketsData, setTicketsData] = useState<TicketRow[]>([]);
+  const [approvingOrder, setApprovingOrder] = useState<OrderRow | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  
+  const [isManualSale, setIsManualSale] = useState(false);
+  const [manualLoading, setManualLoading] = useState(false);
+  const [manualData, setManualData] = useState({
+    name: '', cedula: '', phone: '', email: '', zone_id: 1, quantity: 1, event_date: 'Sábado 23 de Enero', method: 'Efectivo' as any
+  });
+  const [manualAttendees, setManualAttendees] = useState<Attendee[]>([{ name: '', cedula: '', isChild: false }]);
+
+  const fetchOrders = useCallback(async () => {
+    setLoading(true);
+    const { data, error: fetchError } = await supabase.from('orders').select('*').order('created_at', { ascending: false });
+    if (fetchError) { setError('Error al cargar las reservas.'); setLoading(false); return; }
+    setOrders((data as OrderRow[]) || []);
+    setError(null);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { fetchOrders(); }, [fetchOrders]);
+
+  const filtered = useMemo(() => {
+    return orders.filter((r) => {
+      const matchFilter = filter === 'Todas' || r.status === filter;
+      const s = search.toLowerCase();
+      const matchSearch = (r.customer_name?.toLowerCase() || '').includes(s) || (r.customer_id_number?.toLowerCase() || '').includes(s);
+      return matchFilter && matchSearch;
+    });
+  }, [orders, filter, search]);
+
+  const stats = useMemo(() => {
+    const approved = orders.filter((r) => r.status === 'Aprobado');
+    const grossRevenue = approved.reduce((sum, r) => sum + (r.total_bs || 0), 0);
+    const grupoAmount = Math.round(grossRevenue * COMMISSION_GRUPO);
+    const teatroAmount = Math.round(grossRevenue * COMMISSION_TEATRO);
+    const pendingCount = orders.filter((r) => r.status === 'Pendiente').length;
+    const totalTickets = approved.reduce((sum, r) => sum + (r.quantity || 0), 0);
+    return { total: orders.length, pending: pendingCount, approved: approved.length, grossRevenue, grupoAmount, teatroAmount, totalTickets };
+  }, [orders]);
+
+  const chartData = useMemo(() => {
+    const approved = orders.filter((r) => r.status === 'Aprobado');
+    const platea = approved.filter((r) => r.zone_id === 1).reduce((sum, r) => sum + (r.quantity || 0), 0);
+    const balcon = approved.filter((r) => r.zone_id === 2).reduce((sum, r) => sum + (r.quantity || 0), 0);
+    return [{ zone: 'Platea', tickets: platea, fill: '#fbbf24' }, { zone: 'Balcón', tickets: balcon, fill: '#c89e62' }];
+  }, [orders]);
+
+  const confirmApprove = async () => {
+    if (!approvingOrder) return;
+    setActionLoading(true);
+    const { error: rpcError } = await supabase.rpc('approve_order', { order_id: approvingOrder.id });
+    if (rpcError) { setError('Error al aprobar: ' + rpcError.message); setActionLoading(false); setApprovingOrder(null); return; }
+    setActionLoading(false);
+    setApprovingOrder(null);
+    await fetchOrders();
+  };
+
+  const handleReject = async (id: number) => {
+    const { error: updateError } = await supabase.from('orders').update({ status: 'Rechazado' }).eq('id', id);
+    if (updateError) { setError('Error al rechazar.'); return; }
+    await fetchOrders();
+  };
+
+  const openTicketsModal = async (order: OrderRow) => {
+    setViewingTickets(order);
+    const { data, error } = await supabase.from('tickets').select('*').eq('order_id', order.id);
+    if (!error) setTicketsData(data || []);
+  };
+
+  const handleManualQtyChange = (qty: number) => {
+    setManualData({ ...manualData, quantity: qty });
+    const newAtt = [...manualAttendees];
+    if (qty > newAtt.length) {
+      for (let i = newAtt.length; i < qty; i++) newAtt.push({ name: '', cedula: '', isChild: false });
+    } else {
+      newAtt.splice(qty);
+    }
+    setManualAttendees(newAtt);
+  };
+
+  const submitManualSale = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (manualAttendees.some(a => !a.name || !a.cedula)) {
+      alert('Llena los datos de todos los asistentes');
+      return;
+    }
+    
+    setManualLoading(true);
+    const totalBs = manualData.quantity * PREVENTA_PRICE;
+
+    const formattedManualAttendees = manualAttendees.map(att => ({
+      name: att.name,
+      cedula: att.isChild ? `Edad: ${att.cedula}` : att.cedula
+    }));
+
+    const { data, error: insertError } = await supabase.from('orders').insert({
+      customer_name: manualData.name,
+      customer_id_number: manualData.cedula,
+      customer_phone: manualData.phone || '0000000000',
+      customer_email: manualData.email || `taquilla_${Date.now()}@teatro.com`,
+      zone_id: manualData.zone_id,
+      quantity: manualData.quantity,
+      payment_method: manualData.method,
+      total_bs: totalBs,
+      status: 'Pendiente',
+      event_date: manualData.event_date,
+      attendees: formattedManualAttendees,
+      receipt_image_url: null
+    }).select().single();
+
+    if (insertError) {
+      alert('Error al crear orden: ' + insertError.message);
+      setManualLoading(false);
+      return;
+    }
+
+    const { error: rpcError } = await supabase.rpc('approve_order', { order_id: data.id });
+
+    if (rpcError) {
+      alert('Error al generar QRs: ' + rpcError.message);
+      setManualLoading(false);
+      return;
+    }
+
+    alert('¡Venta registrada y QRs generados con éxito!');
+    setIsManualSale(false);
+    setManualData({ name: '', cedula: '', phone: '', email: '', zone_id: 1, quantity: 1, event_date: 'Sábado 23 de Enero', method: 'Efectivo' });
+    setManualAttendees([{ name: '', cedula: '', isChild: false }]);
+    setManualLoading(false);
+    fetchOrders();
+  };
+
+  const exportToCSV = () => {
+    const headers = [
+      'ID Orden', 'Comprador', 'Cedula Comprador', 'Telefono', 'Email', 
+      'Fecha Obra', 'Zona', 'Asistente', 'Cedula/Edad', 
+      'Estado', 'Metodo Pago', 'Total_Bs'
+    ];
+    
+    const rows: string[] = [];
+
+    filtered.forEach(r => {
+      if (r.attendees && r.attendees.length > 0) {
+        r.attendees.forEach(att => {
+          rows.push([
+            r.id, `"${r.customer_name}"`, r.customer_id_number, r.customer_phone, r.customer_email,
+            `"${r.event_date || ''}"`, r.zone_id === 1 ? 'Platea' : 'Balcón', 
+            `"${att.name}"`, att.cedula, r.status, r.payment_method, r.total_bs
+          ].join(','));
+        });
+      } else {
+        rows.push([
+          r.id, `"${r.customer_name}"`, r.customer_id_number, r.customer_phone, r.customer_email,
+          `"${r.event_date || ''}"`, r.zone_id === 1 ? 'Platea' : 'Balcón', 
+          `"${r.customer_name}"`, r.customer_id_number, r.status, r.payment_method, r.total_bs
+        ].join(','));
+      }
+    });
+
+    const csvContent = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `Lista_Asistencia_${new Date().toISOString().split('T')[0]}.csv`;
+    link.click();
+  };
+
+  const getWhatsAppLink = (order: OrderRow) => {
+    const clean = order.customer_phone.replace(/\D/g, '');
+    const text = encodeURIComponent(`Hola ${order.customer_name}, te saludamos del grupo teatral Octava Estrella. Tu reserva para "El Niño Dorado" ha sido APROBADA. Aquí tienes tus entradas. ¡Disfruta la obra!`);
+    return `https://wa.me/${clean}?text=${text}`;
+  };
+
+  if (loading) return <div className="min-h-screen bg-night-sky flex items-center justify-center"><Loader2 className="h-8 w-8 text-gold-300 animate-spin" /></div>;
+
+  return (
+    <div className="relative min-h-screen bg-night-sky pt-20 pb-12 print:bg-white print:pt-0">
+      <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 print:hidden">
+        <div className="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <h2 className="font-display text-2xl font-bold text-gold-200">Panel de Administración</h2>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setIsManualSale(true)} className="flex items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm text-sky-400 hover:bg-sky-500/20 transition-all">
+              <Store className="h-4 w-4" /> Venta Manual
+            </button>
+            <button type="button" onClick={onNavigateToScanner} className="flex items-center gap-2 rounded-xl border border-green-500/40 bg-green-500/10 px-4 py-2 text-sm text-green-400 hover:bg-green-500/20 transition-all">
+              <ScanLine className="h-4 w-4" /> Escáner
+            </button>
+            <button type="button" onClick={exportToCSV} className="flex items-center gap-2 rounded-xl border border-gold-500/40 bg-gold-500/10 px-4 py-2 text-sm text-gold-200 hover:bg-gold-500/20 transition-all">
+              <Download className="h-4 w-4" /> CSV
+            </button>
+            <button type="button" onClick={async () => { await supabase.auth.signOut(); onLogout(); }} className="flex items-center gap-2 rounded-xl border border-midnight-600/40 px-4 py-2 text-sm text-midnight-200 hover:text-red-300 transition-all">
+              <LogOut className="h-4 w-4" /> Salir
+            </button>
+          </div>
+        </div>
+
+        {error && <div className="mb-6 p-4 rounded-xl border border-red-400/30 bg-red-500/10 text-red-300">{error}</div>}
+
+        <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <StatCard icon={DollarSign} label="Total Bruto" value={`${stats.grossRevenue.toLocaleString('es-VE')} Bs.`} />
+          <StatCard icon={Users} label="Grupo (60%)" value={`${stats.grupoAmount.toLocaleString('es-VE')} Bs.`} accent="text-green-400" />
+          <StatCard icon={Theater} label="Teatro (40%)" value={`${stats.teatroAmount.toLocaleString('es-VE')} Bs.`} accent="text-sky-400" />
+          <StatCard icon={TrendingUp} label="Entradas" value={stats.totalTickets.toString()} />
+        </div>
+
+        <div className="mb-6 rounded-2xl glass-card p-6 h-64 hidden sm:block print:hidden">
+          <ResponsiveContainer width="100%" height="100%"><BarChart data={chartData}><CartesianGrid strokeDasharray="3 3" stroke="#1e3258" /><XAxis dataKey="zone" stroke="#9aaad0" /><YAxis stroke="#9aaad0" /><Tooltip /><Bar dataKey="tickets" fill="#fbbf24" radius={[8, 8, 0, 0]} /></BarChart></ResponsiveContainer>
+        </div>
+
+        <div className="flex flex-col gap-3 mb-6">
+          <div className="relative w-full">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-midnight-400" />
+            <input type="text" placeholder="Buscar por nombre o cédula..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 pl-10 pr-4 py-2.5 text-sm text-midnight-50" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(['Todas', 'Pendiente', 'Aprobado', 'Rechazado'] as StatusFilter[]).map((f) => (
+              <button type="button" key={f} onClick={() => setFilter(f)} className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${filter === f ? 'bg-gold-500/20 text-gold-200 border border-gold-400/40' : 'border border-midnight-600/40 text-midnight-200'}`}>{f}</button>
+            ))}
+          </div>
+        </div>
+
+        {/* VISTA DE TABLA (Solo en PC) */}
+        <div className="hidden md:block rounded-2xl glass-card overflow-hidden">
+          <table className="w-full text-left">
+            <thead><tr className="border-b border-midnight-600/40"><Th>Cliente</Th><Th>Día</Th><Th>Contacto</Th><Th>Zona</Th><Th>Cant.</Th><Th>Monto</Th><Th>Estado</Th><Th>Acciones</Th></tr></thead>
+            <tbody>
+              {filtered.map((r) => (
+                <tr key={r.id} className="border-b border-midnight-700/30">
+                  <Td><p className="font-semibold text-midnight-50">{r.customer_name}</p><p className="text-xs text-midnight-300">{r.customer_id_number}</p></Td>
+                  <Td><span className="text-xs font-semibold text-gold-200 bg-gold-500/10 px-2 py-1 rounded-lg flex items-center gap-1 w-max"><CalendarDays className="h-3 w-3" /> {r.event_date || '—'}</span></Td>
+                  <Td>
+                    <div className="flex gap-2">
+                      <a href={getWhatsAppLink(r)} target="_blank" rel="noreferrer" className="p-1.5 bg-green-500/10 text-green-400 rounded-lg hover:bg-green-500/20"><Phone className="h-4 w-4" /></a>
+                      <a href={`mailto:${r.customer_email}`} className="p-1.5 bg-blue-500/10 text-blue-400 rounded-lg hover:bg-blue-500/20"><Mail className="h-4 w-4" /></a>
+                    </div>
+                  </Td>
+                  <Td>{r.zone_id === 1 ? 'Platea' : 'Balcón'}</Td>
+                  <Td>{r.quantity}</Td>
+                  <Td className="text-gold-300">{r.total_bs?.toLocaleString('es-VE')} Bs.</Td>
+                  <Td><StatusBadge status={r.status} /></Td>
+                  <Td>
+                    <div className="flex gap-1.5">
+                      <button type="button" onClick={() => setViewingReceipt(r)} className="p-2 bg-midnight-700/50 rounded-lg hover:text-gold-200"><Eye className="h-4 w-4" /></button>
+                      {r.status === 'Aprobado' && <button type="button" onClick={() => openTicketsModal(r)} className="p-2 bg-gold-500/20 text-gold-300 rounded-lg hover:bg-gold-500/30"><QrCode className="h-4 w-4" /></button>}
+                      
+                      {r.status === 'Pendiente' && (
+                        <>
+                          <button type="button" onClick={() => setApprovingOrder(r)} className="p-2 bg-midnight-700/50 rounded-lg hover:text-green-400"><Check className="h-4 w-4" /></button>
+                          <button type="button" onClick={() => handleReject(r.id)} className="p-2 bg-midnight-700/50 rounded-lg hover:text-red-400"><X className="h-4 w-4" /></button>
+                        </>
+                      )}
+
+                      {r.status === 'Rechazado' && (
+                        <button type="button" onClick={() => setApprovingOrder(r)} className="p-2 bg-green-500/10 text-green-400 rounded-lg hover:bg-green-500/20 border border-green-500/30" title="Aprobar Reserva"><Check className="h-4 w-4" /></button>
+                      )}
+                    </div>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* VISTA DE TARJETAS (Solo en Celular) */}
+        <div className="md:hidden space-y-4">
+          {filtered.map((r) => (
+            <div key={r.id} className="glass-card p-4 rounded-2xl space-y-4">
+              <div className="flex justify-between items-start">
+                <div>
+                  <p className="font-bold text-midnight-50 text-lg">{r.customer_name}</p>
+                  <p className="text-xs text-midnight-300">CI: {r.customer_id_number}</p>
+                </div>
+                <StatusBadge status={r.status} />
+              </div>
+              
+              <div className="grid grid-cols-2 gap-2 text-sm bg-midnight-900/50 p-3 rounded-xl">
+                <div><span className="text-midnight-400 text-xs block">Fecha</span> <span className="text-gold-200 font-semibold">{r.event_date}</span></div>
+                <div><span className="text-midnight-400 text-xs block">Zona</span> <span className="text-midnight-100">{r.zone_id === 1 ? 'Platea' : 'Balcón'}</span></div>
+                <div><span className="text-midnight-400 text-xs block">Cantidad</span> <span className="text-midnight-100">{r.quantity} entradas</span></div>
+                <div><span className="text-midnight-400 text-xs block">Total</span> <span className="text-gold-300 font-bold">{r.total_bs.toLocaleString('es-VE')} Bs.</span></div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setViewingReceipt(r)} className="flex-1 flex justify-center items-center gap-2 py-2 bg-midnight-700/50 rounded-lg text-sm text-midnight-200"><Eye className="h-4 w-4" /> Comprobante</button>
+                <a href={getWhatsAppLink(r)} target="_blank" rel="noreferrer" className="flex justify-center items-center p-2 bg-green-500/10 text-green-400 rounded-lg"><Phone className="h-4 w-4" /></a>
+                <a href={`mailto:${r.customer_email}`} className="flex justify-center items-center p-2 bg-blue-500/10 text-blue-400 rounded-lg"><Mail className="h-4 w-4" /></a>
+              </div>
+
+              {r.status === 'Pendiente' && (
+                <div className="flex gap-2 pt-2 border-t border-midnight-600/30">
+                  <button type="button" onClick={() => setApprovingOrder(r)} className="flex-1 flex justify-center items-center gap-1 py-2.5 bg-green-500/20 text-green-400 font-bold rounded-lg active:bg-green-500/40"><Check className="h-4 w-4" /> Aprobar</button>
+                  <button type="button" onClick={() => handleReject(r.id)} className="flex-1 flex justify-center items-center gap-1 py-2.5 bg-red-500/20 text-red-400 font-bold rounded-lg active:bg-red-500/40"><X className="h-4 w-4" /> Rechazar</button>
+                </div>
+              )}
+              
+              {r.status === 'Aprobado' && (
+                <button type="button" onClick={() => openTicketsModal(r)} className="w-full flex justify-center items-center gap-1 py-2.5 bg-gold-500/20 text-gold-300 font-bold rounded-lg active:bg-gold-500/40"><QrCode className="h-4 w-4" /> Ver QRs</button>
+              )}
+
+              {r.status === 'Rechazado' && (
+                <div className="pt-2 border-t border-midnight-600/30">
+                  <button type="button" onClick={() => setApprovingOrder(r)} className="w-full flex justify-center items-center gap-1 py-2.5 bg-green-500/20 text-green-400 font-bold rounded-lg active:bg-green-500/40">
+                    <Check className="h-4 w-4" /> Aprobar Reserva
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Modales */}
+      {viewingReceipt && (
+        <Modal onClose={() => setViewingReceipt(null)} title={`Reserva — ${viewingReceipt.customer_name}`}>
+          <div className="space-y-4">
+            {viewingReceipt.receipt_image_url ? <img src={viewingReceipt.receipt_image_url!} alt="Comprobante" className="max-h-64 mx-auto rounded-xl" /> : <p className="text-center py-4 text-midnight-300">Sin comprobante</p>}
+            <div className="p-3 bg-midnight-800 rounded-xl text-sm">
+              <p><b>Teléfono:</b> {viewingReceipt.customer_phone}</p>
+              <p><b>Email:</b> {viewingReceipt.customer_email}</p>
+            </div>
+            <div className="p-3 bg-midnight-800 rounded-xl">
+              <p className="text-gold-200 font-semibold mb-2 text-sm">Asistentes:</p>
+              <ul className="space-y-1 text-sm text-midnight-200">
+                {viewingReceipt.attendees?.map((att, i) => (
+                  <li key={i} className="flex justify-between border-b border-midnight-700 pb-1 last:border-0"><span>{i + 1}. {att.name}</span><span className="text-midnight-400">{att.cedula}</span></li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {approvingOrder && (
+        <Modal onClose={() => setApprovingOrder(null)} title="Aprobar Reserva">
+          <p className="mb-4 text-midnight-100">Aprobar reserva de <b className="text-gold-200">{approvingOrder.customer_name}</b> por <b className="text-gold-300">{approvingOrder.total_bs?.toLocaleString('es-VE')} Bs.</b></p>
+          <div className="flex gap-3">
+            <button type="button" onClick={() => setApprovingOrder(null)} className="flex-1 border border-midnight-600 py-2 rounded-xl text-midnight-200">Cancelar</button>
+            <button type="button" onClick={confirmApprove} disabled={actionLoading} className="flex-1 bg-green-600 py-2 rounded-xl text-white">{actionLoading ? 'Aprobando...' : 'Confirmar'}</button>
+          </div>
+        </Modal>
+      )}
+
+      {viewingTickets && (
+        <Modal onClose={() => setViewingTickets(null)} title="Entradas Generadas">
+          <div className="space-y-6 max-h-[60vh] overflow-y-auto pr-2 print:max-h-none print:overflow-visible" id="print-area">
+            {ticketsData.map((t, idx) => (
+              <div key={t.id} className="ticket-card bg-white rounded-2xl overflow-hidden shadow-md border border-gray-300 text-gray-900 flex flex-col sm:flex-row relative">
+                <div className="w-full h-2 sm:w-2 sm:h-full bg-gradient-to-r from-amber-400 to-amber-600 absolute top-0 left-0 sm:right-0 sm:left-auto"></div>
+                <div className="flex-1 p-6 flex flex-col justify-between">
+                  <div>
+                    <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-gray-900 mb-1">El Niño Dorado</h2>
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest mb-4">Escrita y dirigida por Daniel Ferb</p>
+                    <div className="grid grid-cols-2 gap-y-3 text-sm mb-4">
+                      <div className="col-span-2 sm:col-span-1"><span className="text-gray-500 block text-xs">Fecha de la Obra</span><span className="font-bold text-gray-900">{t.event_date}</span></div>
+                      <div className="col-span-2 sm:col-span-1"><span className="text-gray-500 block text-xs">Hora</span><span className="font-bold text-gray-900">4:00 PM</span></div>
+                      <div className="col-span-2 sm:col-span-1"><span className="text-gray-500 block text-xs">Lugar</span><span className="font-bold text-gray-900">Teatrex El Bosque</span></div>
+                      <div className="col-span-2 sm:col-span-1"><span className="text-gray-500 block text-xs">Zona</span><span className="font-bold text-gray-900">{t.zone_id === 1 ? 'Platea' : 'Balcón'}</span></div>
+                    </div>
+                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-200">
+                      <p className="text-xs text-gray-500">Entrada válida para:</p>
+                      <p className="font-bold text-lg text-gray-900 leading-tight">{t.attendee_name}</p>
+                      <p className="text-xs text-gray-600">ID / Edad: {t.attendee_cedula}</p>
+                    </div>
+                  </div>
+                  <div className="text-[10px] text-gray-400 mt-4">Comprado por: {viewingTickets.customer_name} el {new Date(viewingTickets.created_at).toLocaleDateString()}</div>
+                </div>
+                <div className="bg-gray-50 p-6 flex flex-col items-center justify-center border-t sm:border-t-0 sm:border-l border-dashed border-gray-300 min-w-[160px]">
+                  <img src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${t.ticket_code}`} alt="QR" className="w-[120px] h-[120px]" />
+                  <p className="text-[9px] font-mono text-gray-500 mt-2 text-center break-all w-[120px]">{t.ticket_code.substring(0, 18)}...</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button type="button" onClick={() => window.print()} className="mt-4 w-full flex justify-center items-center gap-2 bg-midnight-700 py-3 rounded-xl text-white hover:bg-midnight-600 transition print:hidden"><Printer className="h-5 w-5" /> Imprimir / Guardar PDF</button>
+        </Modal>
+      )}
+
+      {isManualSale && (
+        <Modal onClose={() => setIsManualSale(false)} title="Venta Manual (Taquilla)">
+          <form onSubmit={submitManualSale} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className="text-xs text-midnight-200">Nombre *</label><input required value={manualData.name} onChange={e => setManualData({...manualData, name: e.target.value})} className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1" /></div>
+              <div><label className="text-xs text-midnight-200">Cédula *</label><input required value={manualData.cedula} onChange={e => setManualData({...manualData, cedula: e.target.value})} className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1" /></div>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-midnight-200">Función *</label>
+                <select value={manualData.event_date} onChange={e => setManualData({...manualData, event_date: e.target.value})} className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1">
+                  <option value="Sábado 23 de Enero">Sábado 23 de Enero</option>
+                  <option value="Domingo 24 de Enero">Domingo 24 de Enero</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-midnight-200">Zona *</label>
+                <select value={manualData.zone_id} onChange={e => setManualData({...manualData, zone_id: Number(e.target.value)})} className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1">
+                  <option value={1}>Platea</option>
+                  <option value={2}>Balcón</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-midnight-200">Cantidad *</label>
+                <select value={manualData.quantity} onChange={e => handleManualQtyChange(Number(e.target.value))} className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1">
+                  {[1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>{n} Entradas</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-midnight-200">Pago *</label>
+                <select value={manualData.method} onChange={e => setManualData({...manualData, method: e.target.value as any})} className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1">
+                  <option value="Efectivo">Efectivo</option>
+                  <option value="Pago Móvil">Pago Móvil</option>
+                  <option value="Transferencia">Transferencia</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-midnight-600/30">
+              <p className="text-xs text-gold-200 font-bold mb-2 flex items-center gap-1"><UserPlus className="h-3 w-3"/> Datos de los Asistentes</p>
+              <div className="space-y-2">
+                {manualAttendees.map((att, i) => (
+                  <div key={i} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input placeholder={`Nombre Asist. ${i+1}`} required value={att.name} onChange={e => {
+                      const newAtt = [...manualAttendees]; newAtt[i].name = e.target.value; setManualAttendees(newAtt);
+                    }} className="w-full rounded-lg bg-midnight-900 p-2 text-xs text-white" />
+                    
+                    <div className="flex gap-2">
+                      <select
+                        value={att.isChild ? 'edad' : 'cedula'}
+                        onChange={e => {
+                          const newAtt = [...manualAttendees]; newAtt[i].isChild = e.target.value === 'edad'; setManualAttendees(newAtt);
+                        }}
+                        className="w-1/3 rounded-lg bg-midnight-900 p-2 text-xs text-white"
+                      >
+                        <option value="cedula">C.I.</option>
+                        <option value="edad">Edad</option>
+                      </select>
+                      <input 
+                        placeholder={att.isChild ? "Ej: 5" : "Ej: V-12345"} 
+                        required 
+                        value={att.cedula} 
+                        onChange={e => {
+                          const newAtt = [...manualAttendees]; newAtt[i].cedula = e.target.value; setManualAttendees(newAtt);
+                        }} 
+                        className="w-2/3 rounded-lg bg-midnight-900 p-2 text-xs text-white" 
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-midnight-800 p-3 rounded-lg flex justify-between items-center mt-2">
+              <span className="text-sm text-midnight-200">Total:</span>
+              <span className="text-lg font-bold text-gold-300">{(manualData.quantity * PREVENTA_PRICE).toLocaleString('es-VE')} Bs.</span>
+            </div>
+
+            <button type="submit" disabled={manualLoading} className="w-full bg-green-600 text-white font-bold py-3 rounded-xl hover:bg-green-500 flex justify-center items-center gap-2">
+              {manualLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />} Registrar Venta y Generar QRs
+            </button>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, accent = 'text-midnight-50' }: any) { return <div className="rounded-xl glass-card p-4"><div className="flex items-center gap-2 mb-2"><Icon className="h-4 w-4 text-gold-300" /><span className="text-xs text-midnight-200">{label}</span></div><p className={`text-xl font-bold ${accent}`}>{value}</p></div>; }
+function StatusBadge({ status }: { status: ReservationStatus }) { const c = { Pendiente: 'text-gold-300 bg-gold-500/15', Aprobado: 'text-green-400 bg-green-500/15', Rechazado: 'text-red-400 bg-red-500/15' }; return <span className={`px-2 py-1 rounded-lg text-xs ${c[status]}`}>{status}</span>; }
+function Th({ children }: any) { return <th className="px-4 py-3 text-xs text-gold-200/80 uppercase">{children}</th>; }
+function Td({ children, className = '' }: any) { return <td className={`px-4 py-3 text-sm ${className}`}>{children}</td>; }
+function Modal({ title, onClose, children }: any) { 
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight-950/70 p-4 print:static print:bg-white print:p-0" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-2xl glass-card p-6 print:shadow-none print:bg-white print:w-full print:max-w-none print:p-0 overflow-y-auto max-h-[90vh] print:max-h-none print:overflow-visible" onClick={(e) => e.stopPropagation()}>
+        <div className="flex justify-between mb-4 print:hidden">
+          <h3 className="text-gold-200 text-lg font-bold">{title}</h3>
+          <button type="button" onClick={onClose}><X className="h-5 w-5" /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  ); 
+}

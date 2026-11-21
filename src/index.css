@@ -1,0 +1,93 @@
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;700;800&family=Nunito:wght@400;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    font-family: 'Nunito', sans-serif;
+    @apply text-midnight-50 bg-midnight-950 antialiased;
+  }
+}
+
+@layer utilities {
+  .text-shimmer {
+    background: linear-gradient(90deg, #fcd34d 0%, #fffbeb 25%, #fbbf24 50%, #fffbeb 75%, #fcd34d 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer 3s linear infinite;
+  }
+  .bg-night-sky {
+    background: radial-gradient(ellipse at top, #1e3258 0%, #0e1a34 40%, #040815 100%);
+  }
+  .glass {
+    background: rgba(22, 37, 68, 0.45);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(251, 191, 36, 0.15);
+  }
+  .glass-card {
+    background: rgba(14, 26, 52, 0.6);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(251, 191, 36, 0.12);
+  }
+  .gold-gradient {
+    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 50%, #d97706 100%);
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: #070f22; }
+::-webkit-scrollbar-thumb { background: #2f4570; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #4a6099; }
+
+/* 🛠️ ARREGLO DEFINITIVO PARA QUE EL PDF NO SALGA EN BLANCO */
+@media print {
+  /* 1. Ocultamos absolutamente todo */
+  body * { visibility: hidden; }
+  
+  /* 2. Hacemos visible solo la zona de los tickets */
+  #print-area, #print-area * { visibility: visible; }
+  
+  /* 3. Quitamos cualquier límite de altura o scroll y lo anclamos a la hoja */
+  #print-area {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+  
+  /* 4. Evitamos que las entradas se corten por la mitad */
+  .ticket-card {
+    page-break-inside: avoid;
+    break-inside: avoid;
+    margin-bottom: 20px;
+  }
+  
+  /* 5. Ocultamos menús y botones */
+  .print\:hidden { display: none !important; }
+  
+  /* 6. Forzamos a los contenedores (modales) a ser estáticos para que no se solapen */
+  .print\:static { position: static !important; }
+  .print\:bg-white { background-color: white !important; }
+  .print\:p-0 { padding: 0 !important; }
+  .print\:max-h-none { max-height: none !important; }
+  .print\:overflow-visible { overflow: visible !important; }
+}

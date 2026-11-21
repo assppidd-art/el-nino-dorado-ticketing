@@ -1,0 +1,106 @@
+import { useState, useEffect } from 'react';
+import { Calendar, Clock, MapPin, Sparkles, Ticket, Star, Loader2 } from 'lucide-react';
+import { supabase } from '@/lib/supabaseClient';
+import { type ZoneRow, PREVENTA_PRICE, TAQUILLA_NOTE } from '@/types';
+
+interface HeroProps { onBuyClick: () => void; }
+
+export default function Hero({ onBuyClick }: HeroProps) {
+  const [zones, setZones] = useState<ZoneRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function fetchZones() {
+      const { data, error: fetchError } = await supabase
+        .from('zones') // En inglés
+        .select('*')
+        .order('name'); // En inglés
+
+      if (fetchError) {
+        setError('No se pudo cargar la disponibilidad.');
+        setLoading(false);
+        return;
+      }
+      setZones(data || []);
+      setLoading(false);
+    }
+    fetchZones();
+  }, []);
+
+  return (
+    <section className="relative min-h-screen flex items-center justify-center overflow-hidden bg-night-sky pt-16">
+      <div className="absolute inset-0 opacity-30 bg-cover bg-center" style={{ backgroundImage: 'url(https://images.pexels.com/photos/4135374/pexels-photo-4135374.jpeg?auto=compress&cs=tinysrgb&h=650&w=940)' }} aria-hidden="true" />
+      <div className="absolute inset-0 bg-gradient-to-b from-midnight-950/60 via-midnight-950/70 to-midnight-950" aria-hidden="true" />
+
+      <div className="relative z-10 mx-auto max-w-4xl px-6 py-20 text-center">
+        <div className="mb-6 flex justify-center animate-fade-in">
+          <span className="inline-flex items-center gap-2 rounded-full glass px-5 py-2 font-body text-sm text-gold-200"><Sparkles className="h-4 w-4 animate-twinkle" /> Obra de Teatro Infantil</span>
+        </div>
+        <h1 className="font-display text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-extrabold leading-tight animate-fade-in-up"><span className="text-shimmer">El Niño Dorado</span></h1>
+        <p className="mx-auto mt-6 max-w-2xl font-body text-lg sm:text-xl text-midnight-100 leading-relaxed animate-fade-in-up" style={{ animationDelay: '0.15s' }}>Una aventura mágica bajo las estrellas, donde la imaginación cobra vida y cada niño descubre el brillo que lleva dentro.</p>
+
+        <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-3 animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
+          <InfoCard icon={Calendar} title="Fechas" lines={['Sábado 23 de Enero', 'Domingo 24 de Enero']} />
+          <InfoCard icon={Clock} title="Hora" lines={['4:00 PM']} />
+          <InfoCard icon={MapPin} title="Lugar" lines={['Teatrex El Bosque']} />
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 max-w-xl mx-auto animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
+          {loading ? (
+            <div className="sm:col-span-2 flex items-center justify-center gap-2 py-4"><Loader2 className="h-5 w-5 text-gold-300 animate-spin" /><span className="font-body text-sm text-midnight-200">Cargando disponibilidad...</span></div>
+          ) : error ? (
+            <div className="sm:col-span-2 py-4"><p className="font-body text-sm text-red-300">{error}</p></div>
+          ) : (
+            zones.map((zone) => (
+              <div key={zone.id} className="rounded-2xl glass-card p-4 text-left">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-display text-base font-semibold text-gold-200">{zone.name}</span>
+                  <span className="font-body text-sm text-midnight-200"><span className="font-bold text-gold-300">{zone.available_seats}</span> disponibles</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-midnight-700">
+                  <div className="h-full gold-gradient rounded-full transition-all" style={{ width: `${(zone.available_seats / zone.capacity) * 100}%` }} />
+                </div>
+                <p className="mt-1.5 font-body text-xs text-midnight-400">de {zone.capacity} asientos totales</p>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="mx-auto mt-8 max-w-xl rounded-2xl glass-card p-5 animate-fade-in-up" style={{ animationDelay: '0.45s' }}>
+          <div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-center sm:gap-4">
+            <div className="flex items-center gap-2"><Star className="h-5 w-5 fill-gold-400 text-gold-400" /><span className="font-display text-lg font-bold text-gold-200">Precio Preventa: {PREVENTA_PRICE.toLocaleString('es-VE')} Bs.</span></div>
+            <span className="font-body text-sm text-midnight-200">(Taquilla: {TAQUILLA_NOTE})</span>
+          </div>
+        </div>
+
+        {/* CTA Button y Enlace a Teatrex */}
+        <div className="mt-10 animate-fade-in-up flex flex-col items-center gap-4" style={{ animationDelay: '0.6s' }}>
+          <button onClick={onBuyClick} className="group inline-flex items-center gap-3 rounded-2xl gold-gradient px-8 py-4 sm:px-12 sm:py-5 font-display text-lg sm:text-xl font-bold text-midnight-900 shadow-xl shadow-gold-500/30 transition-all hover:scale-105 hover:shadow-2xl hover:shadow-gold-500/50 animate-glow-pulse">
+            <Ticket className="h-6 w-6 transition-transform group-hover:rotate-12" /> ¡Comprar Entradas en Preventa!
+          </button>
+          
+          {/* ENLACE A TEATREX */}
+          <a 
+            href="https://www.teatrex.com.ve/wp/" 
+            target="_blank" 
+            rel="noopener noreferrer"
+            className="font-body text-sm text-midnight-200 hover:text-gold-300 transition-colors underline decoration-gold-500/30 underline-offset-4"
+          >
+            ¿Prefieres comprar en taquilla o precio regular? Visita Teatrex aquí.
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function InfoCard({ icon: Icon, title, lines }: { icon: typeof Calendar; title: string; lines: string[]; }) {
+  return (
+    <div className="rounded-2xl glass-card p-5 text-center transition-all hover:border-gold-400/30 hover:shadow-lg hover:shadow-gold-500/10">
+      <div className="mb-2 flex justify-center"><div className="flex h-10 w-10 items-center justify-center rounded-full bg-gold-500/15"><Icon className="h-5 w-5 text-gold-300" /></div></div>
+      <p className="font-display text-sm font-semibold text-gold-200">{title}</p>
+      {lines.map((line, i) => <p key={i} className="font-body text-sm text-midnight-100">{line}</p>)}
+    </div>
+  );
+}
