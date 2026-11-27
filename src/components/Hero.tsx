@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Clock, MapPin, Sparkles, Ticket, Star, Loader2 } from 'lucide-react';
+import { Calendar, Clock, MapPin, Sparkles, Ticket, Star, Loader2, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { type ZoneRow, PREVENTA_PRICE, TAQUILLA_NOTE } from '@/types';
 
@@ -13,9 +13,9 @@ export default function Hero({ onBuyClick }: HeroProps) {
   useEffect(() => {
     async function fetchZones() {
       const { data, error: fetchError } = await supabase
-        .from('zones') // En inglés
+        .from('zones')
         .select('*')
-        .order('name'); // En inglés
+        .order('name');
 
       if (fetchError) {
         setError('No se pudo cargar la disponibilidad.');
@@ -30,7 +30,7 @@ export default function Hero({ onBuyClick }: HeroProps) {
 
   return (
     <section className="relative min-h-screen flex items-center justify-center overflow-hidden bg-night-sky pt-16">
-      <div className="absolute inset-0 opacity-30 bg-cover bg-center" style={{ backgroundImage: 'url(https://images.pexels.com/photos/4135374/pexels-photo-4135374.jpeg?auto=compress&cs=tinysrgb&h=650&w=940)' }} aria-hidden="true" />
+      <div className="absolute inset-0 opacity-30 bg-cover bg-center" style={{ backgroundImage: 'url(https://images.pexels.com/photos/4135374/pexels-photo-4135374.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2)' }} aria-hidden="true" />
       <div className="absolute inset-0 bg-gradient-to-b from-midnight-950/60 via-midnight-950/70 to-midnight-950" aria-hidden="true" />
 
       <div className="relative z-10 mx-auto max-w-4xl px-6 py-20 text-center">
@@ -74,23 +74,17 @@ export default function Hero({ onBuyClick }: HeroProps) {
           </div>
         </div>
 
-        {/* CTA Button y Enlace a Teatrex */}
         <div className="mt-10 animate-fade-in-up flex flex-col items-center gap-4" style={{ animationDelay: '0.6s' }}>
           <button onClick={onBuyClick} className="group inline-flex items-center gap-3 rounded-2xl gold-gradient px-8 py-4 sm:px-12 sm:py-5 font-display text-lg sm:text-xl font-bold text-midnight-900 shadow-xl shadow-gold-500/30 transition-all hover:scale-105 hover:shadow-2xl hover:shadow-gold-500/50 animate-glow-pulse">
             <Ticket className="h-6 w-6 transition-transform group-hover:rotate-12" /> ¡Comprar Entradas en Preventa!
           </button>
           
-          {/* ENLACE A TEATREX */}
-          <a 
-            href="https://www.teatrex.com.ve/wp/" 
-            target="_blank" 
-            rel="noopener noreferrer"
-            className="font-body text-sm text-midnight-200 hover:text-gold-300 transition-colors underline decoration-gold-500/30 underline-offset-4"
-          >
+          <a href="https://www.teatrex.com.ve/wp/" target="_blank" rel="noopener noreferrer" className="font-body text-sm text-midnight-200 hover:text-gold-300 transition-colors underline decoration-gold-500/30 underline-offset-4">
             ¿Prefieres comprar en taquilla o precio regular? Visita Teatrex aquí.
           </a>
         </div>
-        {/* NUEVO: Franja de Beneficios de Preventa */}
+
+        {/* Franja de Beneficios de Preventa */}
         <div className="mt-12 grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto animate-fade-in-up" style={{ animationDelay: '0.8s' }}>
           <div className="glass-card p-4 rounded-xl flex items-center gap-3">
             <div className="bg-gold-500/20 p-2 rounded-full text-gold-300"><Star className="h-5 w-5" /></div>
