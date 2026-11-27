@@ -90,6 +90,30 @@ export default function Hero({ onBuyClick }: HeroProps) {
             ¿Prefieres comprar en taquilla o precio regular? Visita Teatrex aquí.
           </a>
         </div>
+        {/* NUEVO: Franja de Beneficios de Preventa */}
+        <div className="mt-12 grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto animate-fade-in-up" style={{ animationDelay: '0.8s' }}>
+          <div className="glass-card p-4 rounded-xl flex items-center gap-3">
+            <div className="bg-gold-500/20 p-2 rounded-full text-gold-300"><Star className="h-5 w-5" /></div>
+            <div className="text-left">
+              <p className="font-bold text-gold-100 text-sm">Precio Especial</p>
+              <p className="text-xs text-midnight-300">Ahorra comprando antes del evento.</p>
+            </div>
+          </div>
+          <div className="glass-card p-4 rounded-xl flex items-center gap-3">
+            <div className="bg-gold-500/20 p-2 rounded-full text-gold-300"><Ticket className="h-5 w-5" /></div>
+            <div className="text-left">
+              <p className="font-bold text-gold-100 text-sm">Asiento Garantizado</p>
+              <p className="text-xs text-midnight-300">Asegura tu lugar en la función.</p>
+            </div>
+          </div>
+          <div className="glass-card p-4 rounded-xl flex items-center gap-3">
+            <div className="bg-gold-500/20 p-2 rounded-full text-gold-300"><ShieldCheck className="h-5 w-5" /></div>
+            <div className="text-left">
+              <p className="font-bold text-gold-100 text-sm">QR Inmediato</p>
+              <p className="text-xs text-midnight-300">Recíbelo por WhatsApp al aprobar.</p>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );
