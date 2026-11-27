@@ -5,8 +5,8 @@ export default function Countdown() {
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
 
   useEffect(() => {
-    // Fecha objetivo: 23 de Enero de 2027 a las 00:00:00
-    const targetDate = new Date('2027-01-23T00:00:00').getTime();
+    // Fecha objetivo: 10 de Enero de 2027 a las 00:00:00
+    const targetDate = new Date('2027-01-10T00:00:00').getTime();
 
     const interval = setInterval(() => {
       const now = new Date().getTime();
