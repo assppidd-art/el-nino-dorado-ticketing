@@ -113,7 +113,6 @@ export default function Hero({ onBuyClick }: HeroProps) {
               <p className="text-xs text-midnight-300">Recíbelo por WhatsApp al aprobar.</p>
             </div>
           </div>
-        </div>
       </div>
     </section>
   );
