@@ -14,7 +14,7 @@ import MiReserva from '@/components/MiReserva';
 import FAQ from '@/components/FAQ';
 import AboutSection from '@/components/AboutSection';
 import { supabase } from '@/lib/supabaseClient';
-import Countdown from '@/components/Countdown';
+
 
 type Page = 'home' | 'tickets' | 'admin' | 'login' | 'scanner' | 'mi-reserva';
 
