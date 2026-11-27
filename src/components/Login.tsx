@@ -18,12 +18,17 @@ export default function Login({ onBack }: LoginProps) {
     setError(null);
     setLoading(true);
 
+    // Limpiamos los datos para evitar errores por espacios en blanco
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPassword = password.trim();
+
     const { error: signInError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
+      email: cleanEmail,
+      password: cleanPassword,
     });
 
     if (signInError) {
+      console.error('Error de login:', signInError);
       setError('Correo o contraseña incorrectos. Verifica tus credenciales.');
       setLoading(false);
       return;
