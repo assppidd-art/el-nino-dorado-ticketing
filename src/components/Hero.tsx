@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Calendar, Clock, MapPin, Sparkles, Ticket, Star, Loader2, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { type ZoneRow, PREVENTA_PRICE, TAQUILLA_NOTE } from '@/types';
+import Countdown from '@/components/Countdown'; // <-- IMPORTAMOS EL CONTADOR
 
 interface HeroProps { onBuyClick: () => void; }
 
@@ -74,7 +75,13 @@ export default function Hero({ onBuyClick }: HeroProps) {
           </div>
         </div>
 
-        <div className="mt-10 animate-fade-in-up flex flex-col items-center gap-4" style={{ animationDelay: '0.6s' }}>
+        {/* CONTADOR DE URGENCIA AQUÍ */}
+        <div className="mt-6 animate-fade-in-up" style={{ animationDelay: '0.5s' }}>
+          <Countdown />
+        </div>
+
+        {/* CTA Button y Enlace a Teatrex */}
+        <div className="mt-6 animate-fade-in-up flex flex-col items-center gap-4" style={{ animationDelay: '0.6s' }}>
           <button onClick={onBuyClick} className="group inline-flex items-center gap-3 rounded-2xl gold-gradient px-8 py-4 sm:px-12 sm:py-5 font-display text-lg sm:text-xl font-bold text-midnight-900 shadow-xl shadow-gold-500/30 transition-all hover:scale-105 hover:shadow-2xl hover:shadow-gold-500/50 animate-glow-pulse">
             <Ticket className="h-6 w-6 transition-transform group-hover:rotate-12" /> ¡Comprar Entradas en Preventa!
           </button>
