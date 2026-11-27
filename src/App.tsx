@@ -135,6 +135,7 @@ function App() {
       {page === 'home' && (
         <>
           <Hero onBuyClick={scrollToTickets} />
+          <HowToBuy /> 
           <AboutSection />
           <FAQ />
           <SocialSection />
