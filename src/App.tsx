@@ -13,6 +13,8 @@ import Scanner from '@/components/Scanner';
 import MiReserva from '@/components/MiReserva';
 import FAQ from '@/components/FAQ';
 import AboutSection from '@/components/AboutSection';
+import HowToBuy from "@/components/HowToBuy"
+
 import { supabase } from '@/lib/supabaseClient';
 
 
