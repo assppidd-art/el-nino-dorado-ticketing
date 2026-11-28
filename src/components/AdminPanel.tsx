@@ -30,12 +30,10 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     
-    // Traemos las órdenes
     const { data: ordersData, error: fetchError } = await supabase.from('orders').select('*').order('created_at', { ascending: false });
     if (fetchError) { setError('Error al cargar las reservas.'); setLoading(false); return; }
     setOrders((ordersData as OrderRow[]) || []);
 
-    // Traemos las zonas para mapear los nombres
     const { data: zonesData } = await supabase.from('zones').select('*');
     if (zonesData) setZones(zonesData as ZoneRow[]);
 
@@ -45,7 +43,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
 
   useEffect(() => { fetchOrders(); }, [fetchOrders]);
 
-  // Función auxiliar para obtener el nombre de la zona por su ID
   const getZoneName = (id: number | null) => {
     if (!id) return 'N/A';
     const zone = zones.find(z => z.id === id);
@@ -71,11 +68,9 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     return { total: orders.length, pending: pendingCount, approved: approved.length, grossRevenue, grupoAmount, teatroAmount, totalTickets };
   }, [orders]);
 
-  // Gráfico que suma correctamente ambos días y zonas
   const chartData = useMemo(() => {
     const approved = orders.filter((r) => r.status === 'Aprobado');
     
-    // Calculamos Platea (id 1) y Balcón (id 2) sumando sábado y domingo
     const platea = approved.reduce((sum, r) => {
       let q = 0;
       if (r.zone_id_sat === 1) q += r.qty_saturday || 0;
@@ -104,6 +99,9 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
   };
 
   const handleReject = async (id: number) => {
+    // Si quieres que te pida confirmación antes de cancelar, descomenta la siguiente línea:
+    // if (!window.confirm("¿Seguro que deseas cancelar esta reserva?")) return;
+    
     const { error: updateError } = await supabase.from('orders').update({ status: 'Rechazado' }).eq('id', id);
     if (updateError) { setError('Error al rechazar.'); return; }
     await fetchOrders();
@@ -141,7 +139,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
       cedula: att.isChild ? `Edad: ${att.cedula}` : att.cedula
     }));
 
-    // Determinamos si es sábado o domingo
     const isSat = manualData.event_date.includes('Sábado');
     const qtySat = isSat ? manualData.quantity : 0;
     const qtySun = !isSat ? manualData.quantity : 0;
@@ -187,7 +184,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     fetchOrders();
   };
 
-  // CSV actualizado con ID único, fecha, separación de edad/cédula y protección para Excel
   const exportToCSV = () => {
     const headers = [
       'ID_Entrada', 'ID_Orden', 'Fecha_Compra', 'Comprador', 'Cedula_Comprador', 'Telefono', 'Email', 
@@ -197,13 +193,11 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     
     const rows: string[] = [];
 
-    // Función auxiliar para escapar comas y comillas en los textos
     const esc = (str: any) => {
       if (str === null || str === undefined) return '""';
       return `"${String(str).replace(/"/g, '""')}"`;
     };
 
-    // Función auxiliar para forzar a Excel a tratar números largos como TEXTO (evita el 1.23E+11)
     const forceText = (str: any) => {
       if (!str) return '""';
       return `="${String(str).replace(/"/g, '""')}"`;
@@ -212,10 +206,8 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     filtered.forEach(r => {
       if (r.attendees && r.attendees.length > 0) {
         const totalQty = r.attendees.length;
-        // Calculamos el precio de 1 sola entrada
         const unitPrice = totalQty > 0 ? Math.round((r.total_bs || 0) / totalQty) : 0;
         
-        // Formateamos la fecha de compra
         const dateObj = r.created_at ? new Date(r.created_at) : new Date();
         const purchaseDate = `${dateObj.toLocaleDateString('es-VE')} ${dateObj.toLocaleTimeString('es-VE')}`;
 
@@ -223,7 +215,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
           let dia = '';
           let zona = '';
           
-          // Si el índice es menor a la cantidad del sábado, es sábado. Si no, es domingo.
           if (index < (r.qty_saturday || 0)) {
             dia = 'Sábado 23 de Enero';
             zona = getZoneName(r.zone_id_sat);
@@ -232,35 +223,33 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
             zona = getZoneName(r.zone_id_sun);
           }
 
-          // Separar Edad de Cédula
           let tipoAsistente = 'Adulto';
           let documento = att.cedula;
 
           if (att.cedula && att.cedula.toString().toLowerCase().includes('edad:')) {
             tipoAsistente = 'Niño';
-            documento = att.cedula.replace(/edad:/i, '').trim(); // Quitamos la palabra "Edad:"
+            documento = att.cedula.replace(/edad:/i, '').trim();
           }
 
-          // Creamos un ID único por cada entrada (Ej: ORD-8-01, ORD-8-02)
           const ticketId = `ORD-${r.id}-${String(index + 1).padStart(2, '0')}`;
 
           rows.push([
-            esc(ticketId),           // ID único de la entrada
-            esc(r.id),               // ID de la orden
-            esc(purchaseDate),       // Fecha y hora de compra
-            esc(r.customer_name),    // Comprador
-            forceText(r.customer_id_number), // Cédula del comprador (Protegida)
-            forceText(r.customer_phone),     // Teléfono (Protegido)
-            esc(r.customer_email),   // Email
-            esc(dia),                // Día de la obra
-            esc(zona),               // Zona
-            esc(att.name),           // Nombre del asistente
-            esc(tipoAsistente),      // Adulto o Niño
-            forceText(documento),    // Cédula o Edad del asistente (Protegida)
-            esc(r.status),           // Estado
-            esc(r.payment_method),   // Método de pago
-            esc(unitPrice),          // Cuánto vale 1 entrada de esta orden
-            esc(r.total_bs)          // Total de la orden
+            esc(ticketId),
+            esc(r.id),
+            esc(purchaseDate),
+            esc(r.customer_name),
+            forceText(r.customer_id_number),
+            forceText(r.customer_phone),
+            esc(r.customer_email),
+            esc(dia),
+            esc(zona),
+            esc(att.name),
+            esc(tipoAsistente),
+            forceText(documento),
+            esc(r.status),
+            esc(r.payment_method),
+            esc(unitPrice),
+            esc(r.total_bs)
           ].join(','));
         });
       }
@@ -337,7 +326,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                 <tr key={r.id} className="border-b border-midnight-700/30">
                   <Td><p className="font-semibold text-midnight-50">{r.customer_name}</p><p className="text-xs text-midnight-300">{r.customer_id_number}</p></Td>
                   
-                  {/* COLUMNA DÍA Y ZONA SEPARADA */}
                   <Td>
                     <div className="text-xs space-y-1">
                       {r.qty_saturday > 0 && (
@@ -365,7 +353,16 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                   <Td>
                     <div className="flex gap-1.5">
                       <button type="button" onClick={() => setViewingReceipt(r)} className="p-2 bg-midnight-700/50 rounded-lg hover:text-gold-200"><Eye className="h-4 w-4" /></button>
-                      {r.status === 'Aprobado' && <button type="button" onClick={() => openTicketsModal(r)} className="p-2 bg-gold-500/20 text-gold-300 rounded-lg hover:bg-gold-500/30"><QrCode className="h-4 w-4" /></button>}
+                      
+                      {r.status === 'Aprobado' && (
+                        <>
+                          <button type="button" onClick={() => openTicketsModal(r)} className="p-2 bg-gold-500/20 text-gold-300 rounded-lg hover:bg-gold-500/30"><QrCode className="h-4 w-4" /></button>
+                          {/* NUEVO: Botón de cancelar para los que pagaron en efectivo */}
+                          {r.payment_method === 'Efectivo' && (
+                            <button type="button" onClick={() => handleReject(r.id)} className="p-2 bg-red-500/10 text-red-400 rounded-lg hover:bg-red-500/20 border border-red-500/30" title="Cancelar Entrada (No asistió)"><X className="h-4 w-4" /></button>
+                          )}
+                        </>
+                      )}
                       
                       {r.status === 'Pendiente' && (
                         <>
@@ -397,7 +394,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                 <StatusBadge status={r.status} />
               </div>
               
-              {/* DETALLES SEPARADOS EN CELULAR */}
               <div className="text-sm space-y-1 bg-midnight-900/50 p-3 rounded-xl border border-midnight-700/50">
                 {r.qty_saturday > 0 && (
                   <p className="text-gold-200 flex items-center justify-between">
@@ -428,7 +424,15 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
               )}
               
               {r.status === 'Aprobado' && (
-                <button type="button" onClick={() => openTicketsModal(r)} className="w-full flex justify-center items-center gap-1 py-2.5 bg-gold-500/20 text-gold-300 font-bold rounded-lg active:bg-gold-500/40"><QrCode className="h-4 w-4" /> Ver QRs</button>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => openTicketsModal(r)} className="flex-1 flex justify-center items-center gap-1 py-2.5 bg-gold-500/20 text-gold-300 font-bold rounded-lg active:bg-gold-500/40"><QrCode className="h-4 w-4" /> Ver QRs</button>
+                  {/* NUEVO: Botón de cancelar en celular */}
+                  {r.payment_method === 'Efectivo' && (
+                    <button type="button" onClick={() => handleReject(r.id)} className="flex-1 flex justify-center items-center gap-1 py-2.5 bg-red-500/20 text-red-400 font-bold rounded-lg active:bg-red-500/40">
+                      <X className="h-4 w-4" /> Cancelar
+                    </button>
+                  )}
+                </div>
               )}
 
               {r.status === 'Rechazado' && (
@@ -454,7 +458,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
               <p><b>Email:</b> {viewingReceipt.customer_email}</p>
             </div>
             
-            {/* ASISTENTES SEPARADOS POR DÍA Y ZONA EN EL MODAL */}
             <div className="p-3 bg-midnight-800 rounded-xl">
               <p className="text-gold-200 font-semibold mb-3 text-sm">Asistentes:</p>
               
@@ -543,8 +546,14 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
         <Modal onClose={() => setIsManualSale(false)} title="Venta Manual (Taquilla)">
           <form onSubmit={submitManualSale} className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs text-midnight-200">Nombre *</label><input required value={manualData.name} onChange={e => setManualData({...manualData, name: e.target.value})} className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1" /></div>
-              <div><label className="text-xs text-midnight-200">Cédula *</label><input required value={manualData.cedula} onChange={e => setManualData({...manualData, cedula: e.target.value})} className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1" /></div>
+              <div>
+                <label className="text-xs text-midnight-200">Nombre *</label>
+                <input required value={manualData.name} onChange={e => setManualData({...manualData, name: e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')})} placeholder="Ej: Juan Pérez" className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1" />
+              </div>
+              <div>
+                <label className="text-xs text-midnight-200">Cédula *</label>
+                <input required value={manualData.cedula} onChange={e => setManualData({...manualData, cedula: e.target.value.replace(/[^0-9VvEe-]/g, '')})} placeholder="Ej: V-12345678" className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1" />
+              </div>
             </div>
             
             <div className="grid grid-cols-2 gap-3">
@@ -586,7 +595,9 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                 {manualAttendees.map((att, i) => (
                   <div key={i} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input placeholder={`Nombre Asist. ${i+1}`} required value={att.name} onChange={e => {
-                      const newAtt = [...manualAttendees]; newAtt[i].name = e.target.value; setManualAttendees(newAtt);
+                      const newAtt = [...manualAttendees]; 
+                      newAtt[i].name = e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''); 
+                      setManualAttendees(newAtt);
                     }} className="w-full rounded-lg bg-midnight-900 p-2 text-xs text-white" />
                     
                     <div className="flex gap-2">
@@ -605,7 +616,12 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                         required 
                         value={att.cedula} 
                         onChange={e => {
-                          const newAtt = [...manualAttendees]; newAtt[i].cedula = e.target.value; setManualAttendees(newAtt);
+                          const newAtt = [...manualAttendees]; 
+                          const valorLimpio = att.isChild 
+                            ? e.target.value.replace(/[^0-9]/g, '') 
+                            : e.target.value.replace(/[^0-9VvEe-]/g, '');
+                          newAtt[i].cedula = valorLimpio; 
+                          setManualAttendees(newAtt);
                         }} 
                         className="w-2/3 rounded-lg bg-midnight-900 p-2 text-xs text-white" 
                       />
