@@ -174,9 +174,8 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       zone_id_sun: selectedZoneSun?.id || null
     });
 
-    if (insertError) {
-      if (insertError.code === '23505') toast.error('Este correo electrónico ya tiene una reserva.');
-      else toast.error('Error al enviar la reserva.');
+        if (insertError) {
+      toast.error('Error al enviar la reserva. Por favor, intenta de nuevo.');
       setLoading(false);
       return;
     }
