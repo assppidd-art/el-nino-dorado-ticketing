@@ -2,13 +2,14 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Shield, Search, Eye, Check, X, Clock, CheckCircle2, XCircle, Theater, Users, TrendingUp, LogOut, ImageOff, Loader2, DollarSign, Phone, Mail, QrCode, Download, Printer, ScanLine, CalendarDays, Store, UserPlus } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { supabase } from '@/lib/supabaseClient';
-import { type OrderRow, type TicketRow, type ReservationStatus, type Attendee, COMMISSION_TEATRO, COMMISSION_GRUPO, PREVENTA_PRICE } from '@/types';
+import { type OrderRow, type TicketRow, type ReservationStatus, type ZoneRow, type Attendee, COMMISSION_TEATRO, COMMISSION_GRUPO, PREVENTA_PRICE } from '@/types';
 
 type StatusFilter = 'Todas' | ReservationStatus;
 interface AdminPanelProps { onLogout: () => void; onNavigateToScanner: () => void; }
 
 export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanelProps) {
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [zones, setZones] = useState<ZoneRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<StatusFilter>('Todas');
@@ -28,14 +29,28 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
-    const { data, error: fetchError } = await supabase.from('orders').select('*').order('created_at', { ascending: false });
+    
+    // Traemos las órdenes
+    const { data: ordersData, error: fetchError } = await supabase.from('orders').select('*').order('created_at', { ascending: false });
     if (fetchError) { setError('Error al cargar las reservas.'); setLoading(false); return; }
-    setOrders((data as OrderRow[]) || []);
+    setOrders((ordersData as OrderRow[]) || []);
+
+    // Traemos las zonas para mapear los nombres
+    const { data: zonesData } = await supabase.from('zones').select('*');
+    if (zonesData) setZones(zonesData as ZoneRow[]);
+
     setError(null);
     setLoading(false);
   }, []);
 
   useEffect(() => { fetchOrders(); }, [fetchOrders]);
+
+  // Función auxiliar para obtener el nombre de la zona por su ID
+  const getZoneName = (id: number | null) => {
+    if (!id) return 'N/A';
+    const zone = zones.find(z => z.id === id);
+    return zone ? zone.name : `Zona ${id}`;
+  };
 
   const filtered = useMemo(() => {
     return orders.filter((r) => {
@@ -56,10 +71,25 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     return { total: orders.length, pending: pendingCount, approved: approved.length, grossRevenue, grupoAmount, teatroAmount, totalTickets };
   }, [orders]);
 
+  // Gráfico que suma correctamente ambos días y zonas
   const chartData = useMemo(() => {
     const approved = orders.filter((r) => r.status === 'Aprobado');
-    const platea = approved.filter((r) => r.zone_id === 1).reduce((sum, r) => sum + (r.quantity || 0), 0);
-    const balcon = approved.filter((r) => r.zone_id === 2).reduce((sum, r) => sum + (r.quantity || 0), 0);
+    
+    // Calculamos Platea (id 1) y Balcón (id 2) sumando sábado y domingo
+    const platea = approved.reduce((sum, r) => {
+      let q = 0;
+      if (r.zone_id_sat === 1) q += r.qty_saturday || 0;
+      if (r.zone_id_sun === 1) q += r.qty_sunday || 0;
+      return sum + q;
+    }, 0);
+
+    const balcon = approved.reduce((sum, r) => {
+      let q = 0;
+      if (r.zone_id_sat === 2) q += r.qty_saturday || 0;
+      if (r.zone_id_sun === 2) q += r.qty_sunday || 0;
+      return sum + q;
+    }, 0);
+
     return [{ zone: 'Platea', tickets: platea, fill: '#fbbf24' }, { zone: 'Balcón', tickets: balcon, fill: '#c89e62' }];
   }, [orders]);
 
@@ -111,6 +141,11 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
       cedula: att.isChild ? `Edad: ${att.cedula}` : att.cedula
     }));
 
+    // Determinamos si es sábado o domingo
+    const isSat = manualData.event_date.includes('Sábado');
+    const qtySat = isSat ? manualData.quantity : 0;
+    const qtySun = !isSat ? manualData.quantity : 0;
+
     const { data, error: insertError } = await supabase.from('orders').insert({
       customer_name: manualData.name,
       customer_id_number: manualData.cedula,
@@ -123,7 +158,11 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
       status: 'Pendiente',
       event_date: manualData.event_date,
       attendees: formattedManualAttendees,
-      receipt_image_url: null
+      receipt_image_url: null,
+      qty_saturday: qtySat,
+      qty_sunday: qtySun,
+      zone_id_sat: isSat ? manualData.zone_id : null,
+      zone_id_sun: !isSat ? manualData.zone_id : null
     }).select().single();
 
     if (insertError) {
@@ -148,10 +187,11 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     fetchOrders();
   };
 
+  // CSV actualizado que separa a cada asistente por su día y zona correcta
   const exportToCSV = () => {
     const headers = [
       'ID Orden', 'Comprador', 'Cedula Comprador', 'Telefono', 'Email', 
-      'Fecha Obra', 'Zona', 'Asistente', 'Cedula/Edad', 
+      'Día Obra', 'Zona', 'Asistente', 'Cedula/Edad', 
       'Estado', 'Metodo Pago', 'Total_Bs'
     ];
     
@@ -159,19 +199,25 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
 
     filtered.forEach(r => {
       if (r.attendees && r.attendees.length > 0) {
-        r.attendees.forEach(att => {
+        r.attendees.forEach((att, index) => {
+          let dia = '';
+          let zona = '';
+          
+          // Si el índice es menor a la cantidad del sábado, es sábado. Si no, es domingo.
+          if (index < (r.qty_saturday || 0)) {
+            dia = 'Sábado 23 de Enero';
+            zona = getZoneName(r.zone_id_sat);
+          } else {
+            dia = 'Domingo 24 de Enero';
+            zona = getZoneName(r.zone_id_sun);
+          }
+
           rows.push([
             r.id, `"${r.customer_name}"`, r.customer_id_number, r.customer_phone, r.customer_email,
-            `"${r.event_date || ''}"`, r.zone_id === 1 ? 'Platea' : 'Balcón', 
+            `"${dia}"`, `"${zona}"`, 
             `"${att.name}"`, att.cedula, r.status, r.payment_method, r.total_bs
           ].join(','));
         });
-      } else {
-        rows.push([
-          r.id, `"${r.customer_name}"`, r.customer_id_number, r.customer_phone, r.customer_email,
-          `"${r.event_date || ''}"`, r.zone_id === 1 ? 'Platea' : 'Balcón', 
-          `"${r.customer_name}"`, r.customer_id_number, r.status, r.payment_method, r.total_bs
-        ].join(','));
       }
     });
 
@@ -239,20 +285,35 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
 
         {/* VISTA DE TABLA (Solo en PC) */}
         <div className="hidden md:block rounded-2xl glass-card overflow-hidden">
-          <table className="w-full text-left">
-            <thead><tr className="border-b border-midnight-600/40"><Th>Cliente</Th><Th>Día</Th><Th>Contacto</Th><Th>Zona</Th><Th>Cant.</Th><Th>Monto</Th><Th>Estado</Th><Th>Acciones</Th></tr></thead>
+          <table className="w-full text-left min-w-[1000px]">
+            <thead><tr className="border-b border-midnight-600/40"><Th>Cliente</Th><Th>Día y Zona</Th><Th>Contacto</Th><Th>Cant.</Th><Th>Monto</Th><Th>Estado</Th><Th>Acciones</Th></tr></thead>
             <tbody>
               {filtered.map((r) => (
                 <tr key={r.id} className="border-b border-midnight-700/30">
                   <Td><p className="font-semibold text-midnight-50">{r.customer_name}</p><p className="text-xs text-midnight-300">{r.customer_id_number}</p></Td>
-                  <Td><span className="text-xs font-semibold text-gold-200 bg-gold-500/10 px-2 py-1 rounded-lg flex items-center gap-1 w-max"><CalendarDays className="h-3 w-3" /> {r.event_date || '—'}</span></Td>
+                  
+                  {/* COLUMNA DÍA Y ZONA SEPARADA */}
+                  <Td>
+                    <div className="text-xs space-y-1">
+                      {r.qty_saturday > 0 && (
+                        <span className="flex items-center gap-1 text-gold-200 bg-gold-500/10 px-2 py-0.5 rounded w-max">
+                          Sáb: {getZoneName(r.zone_id_sat)} ({r.qty_saturday})
+                        </span>
+                      )}
+                      {r.qty_sunday > 0 && (
+                        <span className="flex items-center gap-1 text-sky-200 bg-sky-500/10 px-2 py-0.5 rounded w-max">
+                          Dom: {getZoneName(r.zone_id_sun)} ({r.qty_sunday})
+                        </span>
+                      )}
+                    </div>
+                  </Td>
+                  
                   <Td>
                     <div className="flex gap-2">
                       <a href={getWhatsAppLink(r)} target="_blank" rel="noreferrer" className="p-1.5 bg-green-500/10 text-green-400 rounded-lg hover:bg-green-500/20"><Phone className="h-4 w-4" /></a>
                       <a href={`mailto:${r.customer_email}`} className="p-1.5 bg-blue-500/10 text-blue-400 rounded-lg hover:bg-blue-500/20"><Mail className="h-4 w-4" /></a>
                     </div>
                   </Td>
-                  <Td>{r.zone_id === 1 ? 'Platea' : 'Balcón'}</Td>
                   <Td>{r.quantity}</Td>
                   <Td className="text-gold-300">{r.total_bs?.toLocaleString('es-VE')} Bs.</Td>
                   <Td><StatusBadge status={r.status} /></Td>
@@ -291,11 +352,21 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                 <StatusBadge status={r.status} />
               </div>
               
-              <div className="grid grid-cols-2 gap-2 text-sm bg-midnight-900/50 p-3 rounded-xl">
-                <div><span className="text-midnight-400 text-xs block">Fecha</span> <span className="text-gold-200 font-semibold">{r.event_date}</span></div>
-                <div><span className="text-midnight-400 text-xs block">Zona</span> <span className="text-midnight-100">{r.zone_id === 1 ? 'Platea' : 'Balcón'}</span></div>
-                <div><span className="text-midnight-400 text-xs block">Cantidad</span> <span className="text-midnight-100">{r.quantity} entradas</span></div>
-                <div><span className="text-midnight-400 text-xs block">Total</span> <span className="text-gold-300 font-bold">{r.total_bs.toLocaleString('es-VE')} Bs.</span></div>
+              {/* DETALLES SEPARADOS EN CELULAR */}
+              <div className="text-sm space-y-1 bg-midnight-900/50 p-3 rounded-xl border border-midnight-700/50">
+                {r.qty_saturday > 0 && (
+                  <p className="text-gold-200 flex items-center justify-between">
+                    <span>Sábado 23:</span> <span className="font-bold">{getZoneName(r.zone_id_sat)} ({r.qty_saturday})</span>
+                  </p>
+                )}
+                {r.qty_sunday > 0 && (
+                  <p className="text-sky-200 flex items-center justify-between">
+                    <span>Domingo 24:</span> <span className="font-bold">{getZoneName(r.zone_id_sun)} ({r.qty_sunday})</span>
+                  </p>
+                )}
+                <div className="border-t border-midnight-700 my-2 pt-2 flex justify-between items-center">
+                  <span className="text-midnight-400">Total:</span> <span className="text-gold-300 font-bold">{r.total_bs.toLocaleString('es-VE')} Bs.</span>
+                </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -325,6 +396,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
             </div>
           ))}
         </div>
+
       </div>
 
       {/* Modales */}
@@ -336,13 +408,42 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
               <p><b>Teléfono:</b> {viewingReceipt.customer_phone}</p>
               <p><b>Email:</b> {viewingReceipt.customer_email}</p>
             </div>
+            
+            {/* ASISTENTES SEPARADOS POR DÍA Y ZONA EN EL MODAL */}
             <div className="p-3 bg-midnight-800 rounded-xl">
-              <p className="text-gold-200 font-semibold mb-2 text-sm">Asistentes:</p>
-              <ul className="space-y-1 text-sm text-midnight-200">
-                {viewingReceipt.attendees?.map((att, i) => (
-                  <li key={i} className="flex justify-between border-b border-midnight-700 pb-1 last:border-0"><span>{i + 1}. {att.name}</span><span className="text-midnight-400">{att.cedula}</span></li>
-                ))}
-              </ul>
+              <p className="text-gold-200 font-semibold mb-3 text-sm">Asistentes:</p>
+              
+              {viewingReceipt.qty_saturday > 0 && (
+                <div className="mb-4">
+                  <p className="text-xs font-bold text-gold-300 bg-gold-500/10 px-2 py-1 rounded mb-2">
+                    Sábado 23 de Enero - {getZoneName(viewingReceipt.zone_id_sat)}
+                  </p>
+                  <ul className="space-y-1 text-sm text-midnight-200">
+                    {viewingReceipt.attendees.slice(0, viewingReceipt.qty_saturday).map((att, i) => (
+                      <li key={i} className="flex justify-between border-b border-midnight-700/50 pb-1 last:border-0">
+                        <span>{i + 1}. {att.name}</span>
+                        <span className="text-midnight-400">{att.cedula}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {viewingReceipt.qty_sunday > 0 && (
+                <div>
+                  <p className="text-xs font-bold text-sky-300 bg-sky-500/10 px-2 py-1 rounded mb-2">
+                    Domingo 24 de Enero - {getZoneName(viewingReceipt.zone_id_sun)}
+                  </p>
+                  <ul className="space-y-1 text-sm text-midnight-200">
+                    {viewingReceipt.attendees.slice(viewingReceipt.qty_saturday).map((att, i) => (
+                      <li key={i} className="flex justify-between border-b border-midnight-700/50 pb-1 last:border-0">
+                        <span>{i + 1}. {att.name}</span>
+                        <span className="text-midnight-400">{att.cedula}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
         </Modal>
@@ -372,7 +473,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                       <div className="col-span-2 sm:col-span-1"><span className="text-gray-500 block text-xs">Fecha de la Obra</span><span className="font-bold text-gray-900">{t.event_date}</span></div>
                       <div className="col-span-2 sm:col-span-1"><span className="text-gray-500 block text-xs">Hora</span><span className="font-bold text-gray-900">4:00 PM</span></div>
                       <div className="col-span-2 sm:col-span-1"><span className="text-gray-500 block text-xs">Lugar</span><span className="font-bold text-gray-900">Teatrex El Bosque</span></div>
-                      <div className="col-span-2 sm:col-span-1"><span className="text-gray-500 block text-xs">Zona</span><span className="font-bold text-gray-900">{t.zone_id === 1 ? 'Platea' : 'Balcón'}</span></div>
+                      <div className="col-span-2 sm:col-span-1"><span className="text-gray-500 block text-xs">Zona</span><span className="font-bold text-gray-900">{getZoneName(t.zone_id)}</span></div>
                     </div>
                     <div className="bg-gray-50 p-3 rounded-lg border border-gray-200">
                       <p className="text-xs text-gray-500">Entrada válida para:</p>
@@ -412,8 +513,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
               <div>
                 <label className="text-xs text-midnight-200">Zona *</label>
                 <select value={manualData.zone_id} onChange={e => setManualData({...manualData, zone_id: Number(e.target.value)})} className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1">
-                  <option value={1}>Platea</option>
-                  <option value={2}>Balcón</option>
+                  {zones.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
                 </select>
               </div>
             </div>
@@ -491,7 +591,7 @@ function Th({ children }: any) { return <th className="px-4 py-3 text-xs text-go
 function Td({ children, className = '' }: any) { return <td className={`px-4 py-3 text-sm ${className}`}>{children}</td>; }
 function Modal({ title, onClose, children }: any) { 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight-950/70 p-4 print:static print:bg-white print:p-0" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight-950/70 p-4 print:bg-white print:p-0 print:static" onClick={onClose}>
       <div className="w-full max-w-lg rounded-2xl glass-card p-6 print:shadow-none print:bg-white print:w-full print:max-w-none print:p-0 overflow-y-auto max-h-[90vh] print:max-h-none print:overflow-visible" onClick={(e) => e.stopPropagation()}>
         <div className="flex justify-between mb-4 print:hidden">
           <h3 className="text-gold-200 text-lg font-bold">{title}</h3>
