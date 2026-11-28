@@ -3,7 +3,6 @@ import { Shield, Search, Eye, Check, X, Clock, CheckCircle2, XCircle, Theater, U
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { supabase } from '@/lib/supabaseClient';
 import { type OrderRow, type TicketRow, type ReservationStatus, type ZoneRow, type Attendee, COMMISSION_TEATRO, COMMISSION_GRUPO, PREVENTA_PRICE } from '@/types';
-// 1. IMPORTAMOS TOAST
 import toast from 'react-hot-toast';
 
 type StatusFilter = 'Todas' | ReservationStatus;
@@ -27,6 +26,9 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     name: '', cedula: '', phone: '', email: '', zone_id: 1, quantity: 1, event_date: 'Sábado 23 de Enero', method: 'Efectivo' as any
   });
   const [manualAttendees, setManualAttendees] = useState<Attendee[]>([{ name: '', cedula: '', isChild: false }]);
+
+  // 👇 NUEVO ESTADO PARA EL FILTRO DE CSV
+  const [exportDay, setExportDay] = useState<'Todos' | 'Sábado' | 'Domingo'>('Todos');
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
@@ -111,7 +113,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
   };
 
   const handleReject = async (id: number) => {
-    // Confirmación para evitar cancelaciones accidentales
     if (!window.confirm("¿Estás seguro de que deseas cancelar/rechazar esta reserva?")) return;
     
     const { error: updateError } = await supabase.from('orders').update({ status: 'Rechazado' }).eq('id', id);
@@ -202,6 +203,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     fetchOrders();
   };
 
+  // 👇 FUNCIÓN ACTUALIZADA CON EL FILTRO POR DÍA
   const exportToCSV = () => {
     const headers = [
       'ID_Entrada', 'ID_Orden', 'Fecha_Compra', 'Comprador', 'Cedula_Comprador', 'Telefono', 'Email', 
@@ -230,16 +232,14 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
         const purchaseDate = `${dateObj.toLocaleDateString('es-VE')} ${dateObj.toLocaleTimeString('es-VE')}`;
 
         r.attendees.forEach((att, index) => {
-          let dia = '';
-          let zona = '';
+          const isSaturdayTicket = index < (r.qty_saturday || 0);
           
-          if (index < (r.qty_saturday || 0)) {
-            dia = 'Sábado 23 de Enero';
-            zona = getZoneName(r.zone_id_sat);
-          } else {
-            dia = 'Domingo 24 de Enero';
-            zona = getZoneName(r.zone_id_sun);
-          }
+          let dia = isSaturdayTicket ? 'Sábado 23 de Enero' : 'Domingo 24 de Enero';
+          let zona = isSaturdayTicket ? getZoneName(r.zone_id_sat) : getZoneName(r.zone_id_sun);
+
+          // 👇 AQUI APLICAMOS EL FILTRO DEL SELECTOR
+          if (exportDay === 'Sábado' && !isSaturdayTicket) return;
+          if (exportDay === 'Domingo' && isSaturdayTicket) return;
 
           let tipoAsistente = 'Adulto';
           let documento = att.cedula;
@@ -277,9 +277,12 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `Lista_Asistencia_${new Date().toISOString().split('T')[0]}.csv`;
+    
+    // 👇 EL NOMBRE DEL ARCHIVO CAMBIA SEGÚN EL DÍA SELECCIONADO
+    const fileDay = exportDay === 'Todos' ? 'Completa' : exportDay;
+    link.download = `Lista_Asistencia_${fileDay}_${new Date().toISOString().split('T')[0]}.csv`;
     link.click();
-    toast.success('CSV descargado correctamente.');
+    toast.success(`CSV (${exportDay}) descargado correctamente.`);
   };
 
   const getWhatsAppLink = (order: OrderRow) => {
@@ -295,16 +298,30 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
       <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 print:hidden">
         <div className="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <h2 className="font-display text-2xl font-bold text-gold-200">Panel de Administración</h2>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 items-center">
             <button type="button" onClick={() => setIsManualSale(true)} className="flex items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm text-sky-400 hover:bg-sky-500/20 transition-all">
               <Store className="h-4 w-4" /> Venta Manual
             </button>
             <button type="button" onClick={onNavigateToScanner} className="flex items-center gap-2 rounded-xl border border-green-500/40 bg-green-500/10 px-4 py-2 text-sm text-green-400 hover:bg-green-500/20 transition-all">
               <ScanLine className="h-4 w-4" /> Escáner
             </button>
-            <button type="button" onClick={exportToCSV} className="flex items-center gap-2 rounded-xl border border-gold-500/40 bg-gold-500/10 px-4 py-2 text-sm text-gold-200 hover:bg-gold-500/20 transition-all">
-              <Download className="h-4 w-4" /> CSV
-            </button>
+            
+            {/* 👇 AQUÍ ESTÁ EL NUEVO SELECTOR DE DÍA JUNTO AL BOTÓN CSV */}
+            <div className="flex items-center bg-midnight-800 rounded-xl border border-gold-500/40 overflow-hidden shadow-sm">
+              <select 
+                value={exportDay} 
+                onChange={(e) => setExportDay(e.target.value as any)} 
+                className="bg-transparent text-gold-200 text-sm px-3 py-2 outline-none cursor-pointer hover:bg-midnight-700 transition-colors"
+              >
+                <option value="Todos" className="bg-midnight-900 text-white">Ambos Días</option>
+                <option value="Sábado" className="bg-midnight-900 text-white">Solo Sábado</option>
+                <option value="Domingo" className="bg-midnight-900 text-white">Solo Domingo</option>
+              </select>
+              <button type="button" onClick={exportToCSV} className="flex items-center gap-2 bg-gold-500/10 px-4 py-2 text-sm text-gold-200 hover:bg-gold-500/20 transition-all border-l border-gold-500/40">
+                <Download className="h-4 w-4" /> CSV
+              </button>
+            </div>
+
             <button type="button" onClick={async () => { await supabase.auth.signOut(); onLogout(); }} className="flex items-center gap-2 rounded-xl border border-midnight-600/40 px-4 py-2 text-sm text-midnight-200 hover:text-red-300 transition-all">
               <LogOut className="h-4 w-4" /> Salir
             </button>
@@ -374,7 +391,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                       {r.status === 'Aprobado' && (
                         <>
                           <button type="button" onClick={() => openTicketsModal(r)} className="p-2 bg-gold-500/20 text-gold-300 rounded-lg hover:bg-gold-500/30"><QrCode className="h-4 w-4" /></button>
-                          {/* NUEVO: Botón de cancelar para los que pagaron en efectivo */}
                           {r.payment_method === 'Efectivo' && (
                             <button type="button" onClick={() => handleReject(r.id)} className="p-2 bg-red-500/10 text-red-400 rounded-lg hover:bg-red-500/20 border border-red-500/30" title="Cancelar Entrada (No asistió)"><X className="h-4 w-4" /></button>
                           )}
@@ -443,7 +459,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
               {r.status === 'Aprobado' && (
                 <div className="flex gap-2">
                   <button type="button" onClick={() => openTicketsModal(r)} className="flex-1 flex justify-center items-center gap-1 py-2.5 bg-gold-500/20 text-gold-300 font-bold rounded-lg active:bg-gold-500/40"><QrCode className="h-4 w-4" /> Ver QRs</button>
-                  {/* NUEVO: Botón de cancelar en celular */}
                   {r.payment_method === 'Efectivo' && (
                     <button type="button" onClick={() => handleReject(r.id)} className="flex-1 flex justify-center items-center gap-1 py-2.5 bg-red-500/20 text-red-400 font-bold rounded-lg active:bg-red-500/40">
                       <X className="h-4 w-4" /> Cancelar
