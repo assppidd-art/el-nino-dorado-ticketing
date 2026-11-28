@@ -174,8 +174,10 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       zone_id_sun: selectedZoneSun?.id || null
     });
 
-        if (insertError) {
-      toast.error('Error al enviar la reserva. Por favor, intenta de nuevo.');
+           if (insertError) {
+      // Esto nos mostrará el mensaje exacto de Supabase en pantalla
+      toast.error('Error: ' + insertError.message);
+      console.error("Error completo de Supabase:", insertError); // Esto lo veremos en la consola
       setLoading(false);
       return;
     }
