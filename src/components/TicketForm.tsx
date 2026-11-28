@@ -276,9 +276,21 @@ export default function TicketForm({ onBack }: TicketFormProps) {
               <p className="text-xs text-midnight-300 mb-4">Usaremos estos datos para notificarte cuando aprobemos tu pago y enviarte las entradas.</p>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div><label className="text-sm text-midnight-100">Nombre Completo *</label><input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" /></div>
-              <div><label className="text-sm text-midnight-100">Cédula *</label><input type="text" required value={form.cedula} onChange={(e) => setForm({ ...form, cedula: e.target.value })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" /></div>
-              <div><label className="text-sm text-midnight-100">Teléfono * (Ej: 04121234567)</label><input type="tel" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" /></div>
+              <div>
+                <label className="text-sm text-midnight-100">Nombre Completo *</label>
+                {/* FILTRO: Solo letras y espacios */}
+                <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '') })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" />
+              </div>
+              <div>
+                <label className="text-sm text-midnight-100">Cédula *</label>
+                {/* FILTRO: Solo números, V, E y guiones */}
+                <input type="text" required value={form.cedula} onChange={(e) => setForm({ ...form, cedula: e.target.value.replace(/[^0-9VvEe-]/g, '') })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" />
+              </div>
+              <div>
+                <label className="text-sm text-midnight-100">Teléfono * (Ej: 04121234567)</label>
+                {/* FILTRO: Solo números y el signo + */}
+                <input type="tel" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^0-9+]/g, '') })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" />
+              </div>
               <div><label className="text-sm text-midnight-100">Email *</label><input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" /></div>
             </div>
           </div>
@@ -308,14 +320,19 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
-                          <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={attendees[i]?.name || ''} onChange={(e) => updateAttendee(i, 'name', e.target.value)} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                          {/* FILTRO ASISTENTE SÁBADO: Solo letras */}
+                          <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={attendees[i]?.name || ''} onChange={(e) => updateAttendee(i, 'name', e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''))} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
                         </div>
                         <div className="flex gap-2">
                           <select value={attendees[i]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(i, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
                             <option value="cedula">C.I.</option>
                             <option value="edad">Edad</option>
                           </select>
-                          <input type="text" placeholder={attendees[i]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[i]?.cedula || ''} onChange={(e) => updateAttendee(i, 'cedula', e.target.value)} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                          {/* FILTRO CÉDULA/EDAD SÁBADO */}
+                          <input type="text" placeholder={attendees[i]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[i]?.cedula || ''} onChange={(e) => {
+                            const val = attendees[i]?.isChild ? e.target.value.replace(/[^0-9]/g, '') : e.target.value.replace(/[^0-9VvEe-]/g, '');
+                            updateAttendee(i, 'cedula', val);
+                          }} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
                         </div>
                       </div>
                     </div>
@@ -348,14 +365,19 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
-                            <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={attendees[actualIndex]?.name || ''} onChange={(e) => updateAttendee(actualIndex, 'name', e.target.value)} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                            {/* FILTRO ASISTENTE DOMINGO: Solo letras */}
+                            <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={attendees[actualIndex]?.name || ''} onChange={(e) => updateAttendee(actualIndex, 'name', e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''))} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
                           </div>
                           <div className="flex gap-2">
                             <select value={attendees[actualIndex]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(actualIndex, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
                               <option value="cedula">C.I.</option>
                               <option value="edad">Edad</option>
                             </select>
-                            <input type="text" placeholder={attendees[actualIndex]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[actualIndex]?.cedula || ''} onChange={(e) => updateAttendee(actualIndex, 'cedula', e.target.value)} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                            {/* FILTRO CÉDULA/EDAD DOMINGO */}
+                            <input type="text" placeholder={attendees[actualIndex]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[actualIndex]?.cedula || ''} onChange={(e) => {
+                              const val = attendees[actualIndex]?.isChild ? e.target.value.replace(/[^0-9]/g, '') : e.target.value.replace(/[^0-9VvEe-]/g, '');
+                              updateAttendee(actualIndex, 'cedula', val);
+                            }} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
                           </div>
                         </div>
                       </div>
