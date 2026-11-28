@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Calendar, Clock, MapPin, Sparkles, Ticket, Star, Loader2, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { type ZoneRow, PREVENTA_PRICE, TAQUILLA_NOTE } from '@/types';
-import Countdown from '@/components/Countdown'; // <-- IMPORTAMOS EL CONTADOR
+import Countdown from '@/components/Countdown';
 
 interface HeroProps { onBuyClick: () => void; }
 
@@ -41,18 +41,32 @@ export default function Hero({ onBuyClick }: HeroProps) {
         <h1 className="font-display text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-extrabold leading-tight animate-fade-in-up"><span className="text-shimmer">El Niño Dorado</span></h1>
         <p className="mx-auto mt-6 max-w-2xl font-body text-lg sm:text-xl text-midnight-100 leading-relaxed animate-fade-in-up" style={{ animationDelay: '0.15s' }}>Una aventura mágica bajo las estrellas, donde la imaginación cobra vida y cada niño descubre el brillo que lleva dentro.</p>
 
-        <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-3 animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
+        <div className="mt-10 animate-fade-in-up flex flex-col items-center gap-4" style={{ animationDelay: '0.3s' }}>
+          <button onClick={onBuyClick} className="group inline-flex items-center gap-3 rounded-2xl gold-gradient px-8 py-4 sm:px-12 sm:py-5 font-display text-lg sm:text-xl font-bold text-midnight-900 shadow-xl shadow-gold-500/30 transition-all hover:scale-105 hover:shadow-2xl hover:shadow-gold-500/50 animate-glow-pulse">
+            <Ticket className="h-6 w-6 transition-transform group-hover:rotate-12" /> ¡Comprar Entradas en Preventa!
+          </button>
+          
+          <a href="https://www.teatrex.com.ve/wp/" target="_blank" rel="noopener noreferrer" className="font-body text-sm text-midnight-200 hover:text-gold-300 transition-colors underline decoration-gold-500/30 underline-offset-4">
+            ¿Prefieres comprar en taquilla o precio regular? Visita Teatrex aquí.
+          </a>
+        </div>
+
+        <div className="mt-8 animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
+          <Countdown />
+        </div>
+
+        <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-3 animate-fade-in-up" style={{ animationDelay: '0.5s' }}>
           <InfoCard icon={Calendar} title="Fechas" lines={['Sábado 23 de Enero', 'Domingo 24 de Enero']} />
           <InfoCard icon={Clock} title="Hora" lines={['4:00 PM']} />
           <InfoCard icon={MapPin} title="Lugar" lines={['Teatrex El Bosque']} />
         </div>
 
-        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 max-w-xl mx-auto animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
+        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 max-w-xl mx-auto animate-fade-in-up" style={{ animationDelay: '0.6s' }}>
           {loading ? (
             <div className="sm:col-span-2 flex items-center justify-center gap-2 py-4"><Loader2 className="h-5 w-5 text-gold-300 animate-spin" /><span className="font-body text-sm text-midnight-200">Cargando disponibilidad...</span></div>
           ) : error ? (
             <div className="sm:col-span-2 py-4"><p className="font-body text-sm text-red-300">{error}</p></div>
-                    ) : (
+          ) : (
             zones.map((zone) => (
               <div key={zone.id} className="rounded-2xl glass-card p-4 text-left">
                 <div className="flex items-center justify-between mb-2">
@@ -71,33 +85,15 @@ export default function Hero({ onBuyClick }: HeroProps) {
               </div>
             ))
           )}
-          
         </div>
 
-        <div className="mx-auto mt-8 max-w-xl rounded-2xl glass-card p-5 animate-fade-in-up" style={{ animationDelay: '0.45s' }}>
+        <div className="mx-auto mt-8 max-w-xl rounded-2xl glass-card p-5 animate-fade-in-up" style={{ animationDelay: '0.7s' }}>
           <div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-center sm:gap-4">
             <div className="flex items-center gap-2"><Star className="h-5 w-5 fill-gold-400 text-gold-400" /><span className="font-display text-lg font-bold text-gold-200">Precio Preventa: {PREVENTA_PRICE.toLocaleString('es-VE')} Bs.</span></div>
             <span className="font-body text-sm text-midnight-200">(Taquilla: {TAQUILLA_NOTE})</span>
           </div>
         </div>
 
-        {/* CONTADOR DE URGENCIA AQUÍ */}
-        <div className="mt-6 animate-fade-in-up" style={{ animationDelay: '0.5s' }}>
-          <Countdown />
-        </div>
-
-        {/* CTA Button y Enlace a Teatrex */}
-        <div className="mt-6 animate-fade-in-up flex flex-col items-center gap-4" style={{ animationDelay: '0.6s' }}>
-          <button onClick={onBuyClick} className="group inline-flex items-center gap-3 rounded-2xl gold-gradient px-8 py-4 sm:px-12 sm:py-5 font-display text-lg sm:text-xl font-bold text-midnight-900 shadow-xl shadow-gold-500/30 transition-all hover:scale-105 hover:shadow-2xl hover:shadow-gold-500/50 animate-glow-pulse">
-            <Ticket className="h-6 w-6 transition-transform group-hover:rotate-12" /> ¡Comprar Entradas en Preventa!
-          </button>
-          
-          <a href="https://www.teatrex.com.ve/wp/" target="_blank" rel="noopener noreferrer" className="font-body text-sm text-midnight-200 hover:text-gold-300 transition-colors underline decoration-gold-500/30 underline-offset-4">
-            ¿Prefieres comprar en taquilla o precio regular? Visita Teatrex aquí.
-          </a>
-        </div>
-
-        {/* Franja de Beneficios de Preventa */}
         <div className="mt-12 grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto animate-fade-in-up" style={{ animationDelay: '0.8s' }}>
           <div className="glass-card p-4 rounded-xl flex items-center gap-3">
             <div className="bg-gold-500/20 p-2 rounded-full text-gold-300"><Star className="h-5 w-5" /></div>
