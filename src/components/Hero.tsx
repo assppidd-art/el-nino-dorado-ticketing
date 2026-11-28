@@ -58,7 +58,13 @@ export default function Hero({ onBuyClick }: HeroProps) {
         <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-3 animate-fade-in-up" style={{ animationDelay: '0.5s' }}>
           <InfoCard icon={Calendar} title="Fechas" lines={['Sábado 23 de Enero', 'Domingo 24 de Enero']} />
           <InfoCard icon={Clock} title="Hora" lines={['4:00 PM']} />
-          <InfoCard icon={MapPin} title="Lugar" lines={['Teatrex El Bosque']} />
+          {/* AQUI LE AGREGAMOS EL ENLACE A LA TARJETA DE LUGAR */}
+          <InfoCard 
+            icon={MapPin} 
+            title="Lugar" 
+            lines={['Teatrex El Bosque']} 
+            href="https://maps.google.com/?q=Teatrex+El+Bosque" 
+          />
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 max-w-xl mx-auto animate-fade-in-up" style={{ animationDelay: '0.6s' }}>
@@ -122,12 +128,28 @@ export default function Hero({ onBuyClick }: HeroProps) {
   );
 }
 
-function InfoCard({ icon: Icon, title, lines }: { icon: typeof Calendar; title: string; lines: string[]; }) {
-  return (
-    <div className="rounded-2xl glass-card p-5 text-center transition-all hover:border-gold-400/30 hover:shadow-lg hover:shadow-gold-500/10">
+// EL COMPONENTE INFOCARD AHORA ACEPTA UN ENLACE (href) OPCIONAL
+function InfoCard({ icon: Icon, title, lines, href }: { icon: typeof Calendar; title: string; lines: string[]; href?: string; }) {
+  const cardContent = (
+    <div className="rounded-2xl glass-card p-5 text-center transition-all hover:border-gold-400/30 hover:shadow-lg hover:shadow-gold-500/10 h-full flex flex-col justify-center">
       <div className="mb-2 flex justify-center"><div className="flex h-10 w-10 items-center justify-center rounded-full bg-gold-500/15"><Icon className="h-5 w-5 text-gold-300" /></div></div>
       <p className="font-display text-sm font-semibold text-gold-200">{title}</p>
       {lines.map((line, i) => <p key={i} className="font-body text-sm text-midnight-100">{line}</p>)}
+      
+      {/* Si tiene enlace, muestra el aviso de "Haz clic" */}
+      {href && <span className="text-[10px] text-gold-400 mt-2 block font-semibold">Haz clic para ver el mapa</span>}
     </div>
   );
+
+  // Si le pasamos un enlace, lo envolvemos en un <a>
+  if (href) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className="block h-full transition-transform hover:scale-105 cursor-pointer">
+        {cardContent}
+      </a>
+    );
+  }
+
+  // Si no tiene enlace (como Fecha y Hora), se devuelve normal
+  return cardContent;
 }
