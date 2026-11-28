@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Ticket, Upload, Check, ArrowLeft, User, IdCard, Phone, Mail, CreditCard, ImageIcon, Sparkles, PartyPopper, Loader2, AlertCircle, CalendarDays, Copy } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { type ZoneRow, type PaymentMethod, type Attendee, PREVENTA_PRICE } from '@/types';
+import toast from 'react-hot-toast'; // <-- IMPORTAMOS TOAST
 
 interface TicketFormProps { onBack: () => void; }
 
@@ -20,30 +21,17 @@ export default function TicketForm({ onBack }: TicketFormProps) {
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileData, setFileData] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [zonesLoading, setZonesLoading] = useState(true);
   const [form, setForm] = useState({ name: '', cedula: '', phone: '', email: '' });
   const [attendees, setAttendees] = useState<Attendee[]>([]);
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  
-  // Referencia para hacer scroll hacia el mensaje de error
-  const errorRef = useRef<HTMLDivElement>(null);
 
   const qtySatActive = isSaturday ? qtySaturday : 0;
   const qtySunActive = isSunday ? qtySunday : 0;
   const totalQuantity = qtySatActive + qtySunActive;
   const total = totalQuantity * PREVENTA_PRICE;
   const isCash = paymentMethod === 'Efectivo';
-
-  // Función mágica: Muestra el error y sube la pantalla automáticamente
-  const showError = (message: string) => {
-    setError(message);
-    // Esperamos un milisegundo a que React dibuje el error, y subimos la pantalla
-    setTimeout(() => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 50);
-  };
 
   useEffect(() => {
     async function fetchZones() {
@@ -72,7 +60,7 @@ export default function TicketForm({ onBack }: TicketFormProps) {
 
   const handleAutoFillFirstAttendee = (index: number) => {
     if (!form.name || !form.cedula) {
-      alert('Por favor, llena primero tu Nombre y Cédula en los Datos de Contacto.');
+      toast.error('Por favor, llena primero tu Nombre y Cédula en los Datos de Contacto.');
       return;
     }
     updateAttendee(index, 'name', form.name);
@@ -106,46 +94,50 @@ export default function TicketForm({ onBack }: TicketFormProps) {
     try {
       await copyToClipboard(textToCopy);
       setCopied(true);
+      toast.success('Datos de pago copiados al portapapeles.');
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
-      alert('No se pudo copiar. Por favor, anota los datos manualmente.');
+      toast.error('No se pudo copiar. Por favor, anota los datos manualmente.');
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Usamos showError en lugar de setError para que la pantalla suba
-    if (isSaturday && !selectedZoneSat) { showError('Por favor, selecciona una zona para el Sábado.'); return; }
-    if (isSunday && !selectedZoneSun) { showError('Por favor, selecciona una zona para el Domingo.'); return; }
-    if (totalQuantity === 0) { showError('Debes seleccionar al menos una entrada.'); return; }
+    if (isSaturday && !selectedZoneSat) { toast.error('Por favor, selecciona una zona para el Sábado.'); return; }
+    if (isSunday && !selectedZoneSun) { toast.error('Por favor, selecciona una zona para el Domingo.'); return; }
+    if (totalQuantity === 0) { toast.error('Debes seleccionar al menos una entrada.'); return; }
 
     if (isSaturday && qtySaturday > (selectedZoneSat?.available_sat || 0)) {
-      showError(`Lo sentimos, solo quedan ${selectedZoneSat?.available_sat} asientos el Sábado en ${selectedZoneSat?.name}.`);
+      toast.error(`Lo sentimos, solo quedan ${selectedZoneSat?.available_sat} asientos el Sábado en ${selectedZoneSat?.name}.`);
       return;
     }
     if (isSunday && qtySunday > (selectedZoneSun?.available_sun || 0)) {
-      showError(`Lo sentimos, solo quedan ${selectedZoneSun?.available_sun} asientos el Domingo en ${selectedZoneSun?.name}.`);
+      toast.error(`Lo sentimos, solo quedan ${selectedZoneSun?.available_sun} asientos el Domingo en ${selectedZoneSun?.name}.`);
       return;
     }
 
     const invalidAttendee = attendees.find(a => !a.name || !a.cedula);
-    if (invalidAttendee) { showError('Debes llenar el nombre y cédula/edad de todas las entradas.'); return; }
+    if (invalidAttendee) { toast.error('Debes llenar el nombre y cédula/edad de todas las entradas.'); return; }
 
     if (!isCash && !fileData) {
-      showError('El comprobante de pago es obligatorio para Transferencia o Pago Móvil.');
+      toast.error('El comprobante de pago es obligatorio para Transferencia o Pago Móvil.');
       return;
     }
 
     setLoading(true);
-    setError(null);
 
     let receiptUrl: string | null = null;
     if (fileData) {
       const fileExt = fileData.name.split('.').pop();
       const filePath = `recibos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
       const { error: uploadError } = await supabase.storage.from('recibos').upload(filePath, fileData);
-      if (uploadError) { showError('Error al subir el comprobante.'); setLoading(false); return; }
+      
+      if (uploadError) { 
+        toast.error('Error al subir el comprobante.'); 
+        setLoading(false); 
+        return; 
+      }
       const { data: urlData } = supabase.storage.from('recibos').getPublicUrl(filePath);
       receiptUrl = urlData.publicUrl;
     }
@@ -183,13 +175,15 @@ export default function TicketForm({ onBack }: TicketFormProps) {
     });
 
     if (insertError) {
-      if (insertError.code === '23505') showError('Este correo electrónico ya tiene una reserva.');
-      else showError('Error al enviar la reserva.');
+      if (insertError.code === '23505') toast.error('Este correo electrónico ya tiene una reserva.');
+      else toast.error('Error al enviar la reserva.');
       setLoading(false);
       return;
     }
+    
     setLoading(false);
     setSubmitted(true);
+    toast.success('¡Reserva enviada con éxito! 🎉');
   };
 
   if (submitted) {
@@ -213,14 +207,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       <div className="relative z-10 mx-auto max-w-3xl px-6">
         <button onClick={onBack} className="mb-6 inline-flex items-center gap-2 font-body text-sm text-midnight-200 hover:text-gold-200"><ArrowLeft className="h-4 w-4" /> Volver</button>
         <div className="mb-8 text-center"><h2 className="font-display text-3xl sm:text-4xl font-bold text-gold-200">Reserva tus entradas</h2></div>
-        
-        {/* Aquí está el contenedor del error. Si hay error, se muestra */}
-        {error && (
-          <div ref={errorRef} className="mb-6 flex items-start gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 animate-pulse">
-            <AlertCircle className="h-5 w-5 text-red-400 shrink-0" />
-            <p className="text-sm text-red-300 font-medium">{error}</p>
-          </div>
-        )}
         
         <form onSubmit={handleSubmit} className="space-y-6">
           
@@ -247,7 +233,7 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                     <label className="text-xs text-midnight-200 block mb-1">Elige tu zona</label>
                     <div className="grid grid-cols-2 gap-2">
                       {zones.map(zone => (
-                        <button key={zone.id} type="button" onClick={() => { setSelectedZoneSat(zone); setError(null); }} className={`p-2 rounded-lg border text-sm font-semibold transition-all ${selectedZoneSat?.id === zone.id ? 'border-gold-400 bg-gold-500/20 text-gold-200' : 'border-midnight-600 text-midnight-300 hover:border-gold-500/50'}`}>
+                        <button key={zone.id} type="button" onClick={() => setSelectedZoneSat(zone)} className={`p-2 rounded-lg border text-sm font-semibold transition-all ${selectedZoneSat?.id === zone.id ? 'border-gold-400 bg-gold-500/20 text-gold-200' : 'border-midnight-600 text-midnight-300 hover:border-gold-500/50'}`}>
                           {zone.name} <span className="block text-[10px] font-normal text-midnight-400">{zone.available_sat} disp.</span>
                         </button>
                       ))}
@@ -278,7 +264,7 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                     <label className="text-xs text-midnight-200 block mb-1">Elige tu zona</label>
                     <div className="grid grid-cols-2 gap-2">
                       {zones.map(zone => (
-                        <button key={zone.id} type="button" onClick={() => { setSelectedZoneSun(zone); setError(null); }} className={`p-2 rounded-lg border text-sm font-semibold transition-all ${selectedZoneSun?.id === zone.id ? 'border-gold-400 bg-gold-500/20 text-gold-200' : 'border-midnight-600 text-midnight-300 hover:border-gold-500/50'}`}>
+                        <button key={zone.id} type="button" onClick={() => setSelectedZoneSun(zone)} className={`p-2 rounded-lg border text-sm font-semibold transition-all ${selectedZoneSun?.id === zone.id ? 'border-gold-400 bg-gold-500/20 text-gold-200' : 'border-midnight-600 text-midnight-300 hover:border-gold-500/50'}`}>
                           {zone.name} <span className="block text-[10px] font-normal text-midnight-400">{zone.available_sun} disp.</span>
                         </button>
                       ))}
