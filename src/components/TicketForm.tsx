@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
-import { Ticket, Upload, Check, ArrowLeft, User, IdCard, Phone, Mail, CreditCard, ImageIcon, Sparkles, PartyPopper, Loader2, AlertCircle, CalendarDays, Copy } from 'lucide-react';
+import { Ticket, Upload, Check, ArrowLeft, User, IdCard, Phone, Mail, CreditCard, ImageIcon, Sparkles, PartyPopper, Loader2, AlertCircle, CalendarDays, Copy, MessageCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { type ZoneRow, type PaymentMethod, type Attendee, PREVENTA_PRICE } from '@/types';
-import toast from 'react-hot-toast'; // <-- IMPORTAMOS TOAST
+import toast from 'react-hot-toast';
 
 interface TicketFormProps { onBack: () => void; }
 
@@ -174,10 +174,8 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       zone_id_sun: selectedZoneSun?.id || null
     });
 
-           if (insertError) {
-      // Esto nos mostrará el mensaje exacto de Supabase en pantalla
-      toast.error('Error: ' + insertError.message);
-      console.error("Error completo de Supabase:", insertError); // Esto lo veremos en la consola
+    if (insertError) {
+      toast.error('Error al enviar la reserva. Por favor, intenta de nuevo.');
       setLoading(false);
       return;
     }
@@ -188,6 +186,17 @@ export default function TicketForm({ onBack }: TicketFormProps) {
   };
 
   if (submitted) {
+    // Construimos el mensaje de WhatsApp con los datos del cliente
+    const whatsappMessage = encodeURIComponent(
+      `Hola, acabo de hacer una reserva para "El Niño Dorado".\n\n` +
+      `Nombre: ${form.name}\n` +
+      `Total a pagar: ${total.toLocaleString('es-VE')} Bs.\n` +
+      `Método de pago: ${paymentMethod}\n\n` +
+      `${!isCash ? 'Aquí adjunto mi comprobante de pago.' : 'Pagaré en efectivo en taquilla.'}`
+    );
+    // El número de teléfono del teatro (agregando el código de país 58)
+    const whatsappLink = `https://wa.me/584248046815?text=${whatsappMessage}`;
+
     return (
       <div className="relative min-h-screen flex items-center justify-center bg-night-sky pt-20 pb-12 px-6">
         <div className="relative z-10 w-full max-w-lg rounded-3xl glass-card p-8 sm:p-10 text-center animate-slide-down">
@@ -195,8 +204,31 @@ export default function TicketForm({ onBack }: TicketFormProps) {
             <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full gold-gradient shadow-lg shadow-gold-500/30 animate-glow-pulse"><PartyPopper className="h-10 w-10 text-midnight-900" /></div>
             <h2 className="font-display text-3xl font-bold text-gold-200 mb-3">¡Reserva recibida!</h2>
             <p className="font-body text-lg text-midnight-100 leading-relaxed mb-2">Tu entrada está pendiente de aprobación.</p>
-            <p className="font-body text-base text-midnight-200 leading-relaxed mb-8">Te contactaremos pronto por WhatsApp o correo.</p>
-            <button onClick={onBack} className="inline-flex items-center gap-2 rounded-xl gold-gradient px-6 py-3 font-display font-semibold text-midnight-900 transition-all hover:scale-105"><ArrowLeft className="h-5 w-5" /> Volver al inicio</button>
+            
+            <p className="font-body text-base text-midnight-200 leading-relaxed mb-6">
+              {!isCash 
+                ? 'Para agilizar la aprobación, envía tu comprobante por WhatsApp haciendo clic en el botón de abajo.' 
+                : 'Recuerda que debes pagar en taquilla antes de la función. Te esperamos.'}
+            </p>
+
+            <div className="flex flex-col gap-3">
+              {/* BOTÓN DE WHATSAPP (Solo si no es efectivo) */}
+              {!isCash && (
+                <a 
+                  href={whatsappLink} 
+                  target="_blank" 
+                  rel="noopener noreferrer" 
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-500 hover:bg-green-400 px-6 py-3 font-display font-semibold text-white transition-all hover:scale-105 shadow-lg shadow-green-500/30"
+                >
+                  <MessageCircle className="h-5 w-5" /> Enviar comprobante por WhatsApp
+                </a>
+              )}
+              
+              <button onClick={onBack} className="inline-flex items-center justify-center gap-2 rounded-xl border border-midnight-600 px-6 py-3 font-display font-semibold text-midnight-100 transition-all hover:bg-midnight-800">
+                <ArrowLeft className="h-5 w-5" /> Volver al inicio
+              </button>
+            </div>
+
           </div>
         </div>
       </div>
