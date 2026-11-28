@@ -3,6 +3,8 @@ import { Shield, Search, Eye, Check, X, Clock, CheckCircle2, XCircle, Theater, U
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { supabase } from '@/lib/supabaseClient';
 import { type OrderRow, type TicketRow, type ReservationStatus, type ZoneRow, type Attendee, COMMISSION_TEATRO, COMMISSION_GRUPO, PREVENTA_PRICE } from '@/types';
+// 1. IMPORTAMOS TOAST
+import toast from 'react-hot-toast';
 
 type StatusFilter = 'Todas' | ReservationStatus;
 interface AdminPanelProps { onLogout: () => void; onNavigateToScanner: () => void; }
@@ -11,7 +13,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [zones, setZones] = useState<ZoneRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<StatusFilter>('Todas');
   const [search, setSearch] = useState('');
   const [viewingReceipt, setViewingReceipt] = useState<OrderRow | null>(null);
@@ -31,13 +32,16 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     setLoading(true);
     
     const { data: ordersData, error: fetchError } = await supabase.from('orders').select('*').order('created_at', { ascending: false });
-    if (fetchError) { setError('Error al cargar las reservas.'); setLoading(false); return; }
+    if (fetchError) { 
+      toast.error('Error al cargar las reservas.'); 
+      setLoading(false); 
+      return; 
+    }
     setOrders((ordersData as OrderRow[]) || []);
 
     const { data: zonesData } = await supabase.from('zones').select('*');
     if (zonesData) setZones(zonesData as ZoneRow[]);
 
-    setError(null);
     setLoading(false);
   }, []);
 
@@ -92,18 +96,32 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     if (!approvingOrder) return;
     setActionLoading(true);
     const { error: rpcError } = await supabase.rpc('approve_order', { order_id: approvingOrder.id });
-    if (rpcError) { setError('Error al aprobar: ' + rpcError.message); setActionLoading(false); setApprovingOrder(null); return; }
+    
+    if (rpcError) { 
+      toast.error('Error al aprobar: ' + rpcError.message); 
+      setActionLoading(false); 
+      setApprovingOrder(null); 
+      return; 
+    }
+    
+    toast.success('¡Reserva aprobada con éxito! 🎉');
     setActionLoading(false);
     setApprovingOrder(null);
     await fetchOrders();
   };
 
   const handleReject = async (id: number) => {
-    // Si quieres que te pida confirmación antes de cancelar, descomenta la siguiente línea:
-    // if (!window.confirm("¿Seguro que deseas cancelar esta reserva?")) return;
+    // Confirmación para evitar cancelaciones accidentales
+    if (!window.confirm("¿Estás seguro de que deseas cancelar/rechazar esta reserva?")) return;
     
     const { error: updateError } = await supabase.from('orders').update({ status: 'Rechazado' }).eq('id', id);
-    if (updateError) { setError('Error al rechazar.'); return; }
+    
+    if (updateError) { 
+      toast.error('Error al rechazar la reserva.'); 
+      return; 
+    }
+    
+    toast.success('Reserva cancelada correctamente.');
     await fetchOrders();
   };
 
@@ -127,7 +145,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
   const submitManualSale = async (e: React.FormEvent) => {
     e.preventDefault();
     if (manualAttendees.some(a => !a.name || !a.cedula)) {
-      alert('Llena los datos de todos los asistentes');
+      toast.error('Debes llenar los datos de todos los asistentes.');
       return;
     }
     
@@ -163,7 +181,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     }).select().single();
 
     if (insertError) {
-      alert('Error al crear orden: ' + insertError.message);
+      toast.error('Error al crear orden: ' + insertError.message);
       setManualLoading(false);
       return;
     }
@@ -171,12 +189,12 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     const { error: rpcError } = await supabase.rpc('approve_order', { order_id: data.id });
 
     if (rpcError) {
-      alert('Error al generar QRs: ' + rpcError.message);
+      toast.error('Error al generar QRs: ' + rpcError.message);
       setManualLoading(false);
       return;
     }
 
-    alert('¡Venta registrada y QRs generados con éxito!');
+    toast.success('¡Venta registrada y QRs generados con éxito! 🎟️');
     setIsManualSale(false);
     setManualData({ name: '', cedula: '', phone: '', email: '', zone_id: 1, quantity: 1, event_date: 'Sábado 23 de Enero', method: 'Efectivo' });
     setManualAttendees([{ name: '', cedula: '', isChild: false }]);
@@ -261,6 +279,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     link.href = URL.createObjectURL(blob);
     link.download = `Lista_Asistencia_${new Date().toISOString().split('T')[0]}.csv`;
     link.click();
+    toast.success('CSV descargado correctamente.');
   };
 
   const getWhatsAppLink = (order: OrderRow) => {
@@ -291,8 +310,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
             </button>
           </div>
         </div>
-
-        {error && <div className="mb-6 p-4 rounded-xl border border-red-400/30 bg-red-500/10 text-red-300">{error}</div>}
 
         <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <StatCard icon={DollarSign} label="Total Bruto" value={`${stats.grossRevenue.toLocaleString('es-VE')} Bs.`} />
