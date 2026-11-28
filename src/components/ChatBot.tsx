@@ -22,7 +22,7 @@ export default function ChatBot() {
 
     try {
       // Llamamos a nuestra Edge Function segura en Supabase
-      const { data, error } = await supabase.functions.invoke('chat-gemini', {
+      const { data, error } = await supabase.functions.invoke('chat-gemini-ts', {
         body: { prompt: userMessage },
       });
 
