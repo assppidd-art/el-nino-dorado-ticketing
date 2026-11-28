@@ -50,6 +50,6 @@ export interface TicketRow {
 }
 
 export const PREVENTA_PRICE = 6000;
-export const TAQUILLA_NOTE = '1x10 / 2x15 ';
+export const TAQUILLA_NOTE = '1x10$ / 2x15$';
 export const COMMISSION_TEATRO = 0.4;
 export const COMMISSION_GRUPO = 0.6;
