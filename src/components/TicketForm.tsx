@@ -8,7 +8,6 @@ interface TicketFormProps { onBack: () => void; }
 export default function TicketForm({ onBack }: TicketFormProps) {
   const [submitted, setSubmitted] = useState(false);
   
-  // Estados separados por día
   const [isSaturday, setIsSaturday] = useState(true);
   const [isSunday, setIsSunday] = useState(false);
   const [qtySaturday, setQtySaturday] = useState(1);
@@ -59,6 +58,16 @@ export default function TicketForm({ onBack }: TicketFormProps) {
     setAttendees(newArr);
   };
 
+  const handleAutoFillFirstAttendee = (index: number) => {
+    if (!form.name || !form.cedula) {
+      alert('Por favor, llena primero tu Nombre y Cédula en los Datos de Contacto.');
+      return;
+    }
+    updateAttendee(index, 'name', form.name);
+    updateAttendee(index, 'cedula', form.cedula);
+    updateAttendee(index, 'isChild', false);
+  };
+
   const copyToClipboard = (text: string) => {
     if (navigator.clipboard && window.isSecureContext) {
       return navigator.clipboard.writeText(text);
@@ -97,7 +106,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
     if (isSunday && !selectedZoneSun) { setError('Selecciona una zona para el Domingo.'); return; }
     if (totalQuantity === 0) { setError('Debes seleccionar al menos una entrada.'); return; }
 
-    // Validar inventario por día
     if (isSaturday && qtySaturday > (selectedZoneSat?.available_sat || 0)) {
       setError(`Lo sentimos, solo quedan ${selectedZoneSat?.available_sat} asientos el Sábado en ${selectedZoneSat?.name}.`);
       return;
@@ -146,7 +154,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       customer_id_number: form.cedula,
       customer_phone: cleanPhone,
       customer_email: form.email.toLowerCase(),
-      // Como ahora hay dos zonas posibles, usamos la del sábado como principal, o la del domingo si no hay sábado
       zone_id: selectedZoneSat?.id || selectedZoneSun?.id, 
       quantity: totalQuantity,
       payment_method: paymentMethod,
@@ -199,7 +206,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
           
           {/* BLOQUES DE SELECCIÓN POR DÍA */}
           <div className="space-y-4">
-            
             {/* SÁBADO */}
             <div className={`rounded-2xl border-2 p-6 transition-all ${isSaturday ? 'border-gold-400 bg-gold-500/5' : 'border-midnight-600/40 bg-midnight-900/30'}`}>
               <div className="flex items-center justify-between mb-4">
@@ -263,8 +269,12 @@ export default function TicketForm({ onBack }: TicketFormProps) {
             </div>
           </div>
 
+          {/* DATOS DE CONTACTO */}
           <div className="rounded-2xl glass-card p-6 space-y-4">
-            <h3 className="font-display text-lg font-semibold text-gold-200">Datos del comprador</h3>
+            <div>
+              <h3 className="font-display text-lg font-semibold text-gold-200">Datos de contacto</h3>
+              <p className="text-xs text-midnight-300 mb-4">Usaremos estos datos para notificarte cuando aprobemos tu pago y enviarte las entradas.</p>
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div><label className="text-sm text-midnight-100">Nombre Completo *</label><input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" /></div>
               <div><label className="text-sm text-midnight-100">Cédula *</label><input type="text" required value={form.cedula} onChange={(e) => setForm({ ...form, cedula: e.target.value })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" /></div>
@@ -280,22 +290,33 @@ export default function TicketForm({ onBack }: TicketFormProps) {
             {isSaturday && qtySaturday > 0 && (
               <div className="pt-4 border-t border-midnight-600/30">
                 <p className="text-sm text-gold-200 mb-1 font-semibold flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4" /> Invitados Sábado ({selectedZoneSat?.name})
+                  <CalendarDays className="h-4 w-4" /> Nombres de los asistentes para el Sábado
                 </p>
-                <p className="text-xs text-midnight-300 mb-3 italic">* Si es niño sin cédula, selecciona "Edad".</p>
+                <p className="text-xs text-midnight-300 mb-3">
+                  Escribe el nombre y cédula de cada persona que entrará al teatro. (Si tú vas a entrar, <strong>inclúyete aquí</strong>).
+                </p>
                 <div className="space-y-3">
                   {Array.from({ length: qtySaturday }).map((_, i) => (
-                    <div key={`sat-${i}`} className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-midnight-900/40 p-3 rounded-xl border border-midnight-700/50">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
-                        <input type="text" placeholder={`Nombre Invitado ${i + 1}`} required value={attendees[i]?.name || ''} onChange={(e) => updateAttendee(i, 'name', e.target.value)} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
-                      </div>
-                      <div className="flex gap-2">
-                        <select value={attendees[i]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(i, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
-                          <option value="cedula">C.I.</option>
-                          <option value="edad">Edad</option>
-                        </select>
-                        <input type="text" placeholder={attendees[i]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[i]?.cedula || ''} onChange={(e) => updateAttendee(i, 'cedula', e.target.value)} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                    <div key={`sat-${i}`} className="flex flex-col gap-2 bg-midnight-900/40 p-3 rounded-xl border border-midnight-700/50">
+                      {i === 0 && (
+                        <div className="flex justify-end mb-1">
+                          <button type="button" onClick={() => handleAutoFillFirstAttendee(0)} className="text-[10px] bg-gold-500/20 text-gold-300 px-2 py-1 rounded hover:bg-gold-500/30 transition-colors">
+                            Copiar mis datos de contacto
+                          </button>
+                        </div>
+                      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
+                          <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={attendees[i]?.name || ''} onChange={(e) => updateAttendee(i, 'name', e.target.value)} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                        </div>
+                        <div className="flex gap-2">
+                          <select value={attendees[i]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(i, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
+                            <option value="cedula">C.I.</option>
+                            <option value="edad">Edad</option>
+                          </select>
+                          <input type="text" placeholder={attendees[i]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[i]?.cedula || ''} onChange={(e) => updateAttendee(i, 'cedula', e.target.value)} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -307,24 +328,35 @@ export default function TicketForm({ onBack }: TicketFormProps) {
             {isSunday && qtySunday > 0 && (
               <div className="pt-4 border-t border-midnight-600/30">
                 <p className="text-sm text-gold-200 mb-1 font-semibold flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4" /> Invitados Domingo ({selectedZoneSun?.name})
+                  <CalendarDays className="h-4 w-4" /> Nombres de los asistentes para el Domingo
                 </p>
-                <p className="text-xs text-midnight-300 mb-3 italic">* Si es niño sin cédula, selecciona "Edad".</p>
+                <p className="text-xs text-midnight-300 mb-3">
+                  Escribe el nombre y cédula de cada persona que entrará al teatro. (Si tú vas a entrar, <strong>inclúyete aquí</strong>).
+                </p>
                 <div className="space-y-3">
                   {Array.from({ length: qtySunday }).map((_, i) => {
-                    const actualIndex = qtySaturday + i; // Índice real en el array de asistentes
+                    const actualIndex = qtySaturday + i;
                     return (
-                      <div key={`sun-${i}`} className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-midnight-900/40 p-3 rounded-xl border border-midnight-700/50">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
-                          <input type="text" placeholder={`Nombre Invitado ${i + 1}`} required value={attendees[actualIndex]?.name || ''} onChange={(e) => updateAttendee(actualIndex, 'name', e.target.value)} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
-                        </div>
-                        <div className="flex gap-2">
-                          <select value={attendees[actualIndex]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(actualIndex, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
-                            <option value="cedula">C.I.</option>
-                            <option value="edad">Edad</option>
-                          </select>
-                          <input type="text" placeholder={attendees[actualIndex]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[actualIndex]?.cedula || ''} onChange={(e) => updateAttendee(actualIndex, 'cedula', e.target.value)} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                      <div key={`sun-${i}`} className="flex flex-col gap-2 bg-midnight-900/40 p-3 rounded-xl border border-midnight-700/50">
+                        {i === 0 && (
+                          <div className="flex justify-end mb-1">
+                            <button type="button" onClick={() => handleAutoFillFirstAttendee(actualIndex)} className="text-[10px] bg-gold-500/20 text-gold-300 px-2 py-1 rounded hover:bg-gold-500/30 transition-colors">
+                              Copiar mis datos de contacto
+                            </button>
+                          </div>
+                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
+                            <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={attendees[actualIndex]?.name || ''} onChange={(e) => updateAttendee(actualIndex, 'name', e.target.value)} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                          </div>
+                          <div className="flex gap-2">
+                            <select value={attendees[actualIndex]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(actualIndex, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
+                              <option value="cedula">C.I.</option>
+                              <option value="edad">Edad</option>
+                            </select>
+                            <input type="text" placeholder={attendees[actualIndex]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[actualIndex]?.cedula || ''} onChange={(e) => updateAttendee(actualIndex, 'cedula', e.target.value)} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                          </div>
                         </div>
                       </div>
                     );
