@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Shield, Search, Eye, Check, X, Clock, CheckCircle2, XCircle, Theater, Users, TrendingUp, LogOut, ImageOff, Loader2, DollarSign, Phone, Mail, QrCode, Download, Printer, ScanLine, CalendarDays, Store, UserPlus, Bell } from 'lucide-react';
+import { Shield, Search, Eye, Check, X, Clock, CheckCircle2, XCircle, Theater, Users, TrendingUp, LogOut, ImageOff, Loader2, DollarSign, Phone, Mail, QrCode, Download, Printer, ScanLine, CalendarDays, Store, UserPlus, Bell, MessageCircle } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { supabase } from '@/lib/supabaseClient';
 import { type OrderRow, type TicketRow, type ReservationStatus, type ZoneRow, type Attendee, COMMISSION_TEATRO, COMMISSION_GRUPO, PREVENTA_PRICE } from '@/types';
@@ -28,6 +28,10 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
   const [manualAttendees, setManualAttendees] = useState<Attendee[]>([{ name: '', cedula: '', isChild: false }]);
 
   const [exportDay, setExportDay] = useState<'Todos' | 'Sábado' | 'Domingo'>('Todos');
+
+  // 👇 NUEVOS ESTADOS PARA LA CAMPAÑA DE RECORDATORIOS
+  const [isReminderModal, setIsReminderModal] = useState(false);
+  const [sentReminders, setSentReminders] = useState<number[]>([]);
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
@@ -62,6 +66,11 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
       return matchFilter && matchSearch;
     });
   }, [orders, filter, search]);
+
+  // Lista de solo los aprobados para la campaña
+  const approvedOrders = useMemo(() => {
+    return orders.filter((r) => r.status === 'Aprobado');
+  }, [orders]);
 
   const stats = useMemo(() => {
     const approved = orders.filter((r) => r.status === 'Aprobado');
@@ -281,7 +290,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     toast.success(`CSV (${exportDay}) descargado correctamente.`);
   };
 
-  // 👇 FUNCIÓN ACTUALIZADA: MENSAJE DE RECORDATORIO
   const getReminderWhatsAppLink = (order: OrderRow) => {
     const clean = order.customer_phone.replace(/\D/g, '');
     const message = `¡Hola ${order.customer_name}! 👋 Te recordamos que tu entrada para "El Niño Dorado" es el *${order.event_date}* a las *4:00 PM* en Teatrex El Bosque. 🎭 Por favor, ten a la mano tu código QR para agilizar tu entrada. ¡Te esperamos!`;
@@ -294,6 +302,13 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     return `https://wa.me/${clean}?text=${text}`;
   };
 
+  // Función para marcar como enviado en la lista local
+  const handleSendReminder = (id: number) => {
+    if (!sentReminders.includes(id)) {
+      setSentReminders(prev => [...prev, id]);
+    }
+  };
+
   if (loading) return <div className="min-h-screen bg-night-sky flex items-center justify-center"><Loader2 className="h-8 w-8 text-gold-300 animate-spin" /></div>;
 
   return (
@@ -302,6 +317,9 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
         <div className="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <h2 className="font-display text-2xl font-bold text-gold-200">Panel de Administración</h2>
           <div className="flex flex-wrap gap-2 items-center">
+            <button type="button" onClick={() => setIsReminderModal(true)} className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-400 hover:bg-amber-500/20 transition-all font-bold">
+              <Bell className="h-4 w-4" /> Recordatorios
+            </button>
             <button type="button" onClick={() => setIsManualSale(true)} className="flex items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm text-sky-400 hover:bg-sky-500/20 transition-all">
               <Store className="h-4 w-4" /> Venta Manual
             </button>
@@ -330,6 +348,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
           </div>
         </div>
 
+        {/* RESTO DE LA VISTA DE TABLA Y TARJETAS (Mismo código que ya tenías) */}
         <div className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <StatCard icon={DollarSign} label="Total Bruto" value={`${stats.grossRevenue.toLocaleString('es-VE')} Bs.`} />
           <StatCard icon={Users} label="Grupo (60%)" value={`${stats.grupoAmount.toLocaleString('es-VE')} Bs.`} accent="text-green-400" />
@@ -353,7 +372,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
           </div>
         </div>
 
-        {/* VISTA DE TABLA (Solo en PC) */}
+        {/* VISTA DE TABLA */}
         <div className="hidden md:block rounded-2xl glass-card overflow-hidden">
           <table className="w-full text-left min-w-[1000px]">
             <thead><tr className="border-b border-midnight-600/40"><Th>Cliente</Th><Th>Día y Zona</Th><Th>Contacto</Th><Th>Cant.</Th><Th>Monto</Th><Th>Estado</Th><Th>Acciones</Th></tr></thead>
@@ -390,13 +409,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                     <div className="flex gap-1.5">
                       <button type="button" onClick={() => setViewingReceipt(r)} className="p-2 bg-midnight-700/50 rounded-lg hover:text-gold-200"><Eye className="h-4 w-4" /></button>
                       
-                      {/* NUEVO BOTÓN DE RECORDATORIO (Solo para aprobados) */}
-                      {r.status === 'Aprobado' && (
-                        <a href={getReminderWhatsAppLink(r)} target="_blank" rel="noreferrer" title="Enviar Recordatorio" className="p-2 bg-emerald-500/10 text-emerald-400 rounded-lg hover:bg-emerald-500/20 border border-emerald-500/30">
-                          <Bell className="h-4 w-4" />
-                        </a>
-                      )}
-
                       {r.status === 'Aprobado' && (
                         <>
                           <button type="button" onClick={() => openTicketsModal(r)} className="p-2 bg-gold-500/20 text-gold-300 rounded-lg hover:bg-gold-500/30"><QrCode className="h-4 w-4" /></button>
@@ -424,7 +436,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
           </table>
         </div>
 
-        {/* VISTA DE TARJETAS (Solo en Celular) */}
+        {/* VISTA DE TARJETAS (Móvil) */}
         <div className="md:hidden space-y-4">
           {filtered.map((r) => (
             <div key={r.id} className="glass-card p-4 rounded-2xl space-y-4">
@@ -475,10 +487,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                       </button>
                     )}
                   </div>
-                  {/* BOTÓN DE RECORDATORIO EN CELULAR */}
-                  <a href={getReminderWhatsAppLink(r)} target="_blank" rel="noreferrer" className="w-full flex justify-center items-center gap-1 py-2.5 bg-emerald-500/20 text-emerald-400 font-bold rounded-lg active:bg-emerald-500/40">
-                    <Bell className="h-4 w-4" /> Enviar Recordatorio
-                  </a>
                 </div>
               )}
 
@@ -495,7 +503,54 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
 
       </div>
 
-      {/* Modales */}
+      {/* 👇 NUEVO MODAL DE RECORDATORIOS MASIVOS */}
+      {isReminderModal && (
+        <Modal onClose={() => setIsReminderModal(false)} title="Campaña de Recordatorios">
+          <div className="space-y-4">
+            <p className="text-sm text-midnight-200">
+              Haz clic en cada botón para enviar el recordatorio por WhatsApp. Los que ya enviaste se marcarán con un ✓.
+            </p>
+            <div className="max-h-[60vh] overflow-y-auto space-y-2 pr-2">
+              {approvedOrders.length === 0 ? (
+                <p className="text-center text-midnight-400 py-4">No hay reservas aprobadas aún.</p>
+              ) : (
+                approvedOrders.map((order) => {
+                  const isSent = sentReminders.includes(order.id);
+                  return (
+                    <div key={order.id} className={`flex items-center justify-between p-3 rounded-xl border transition-colors ${isSent ? 'bg-green-500/10 border-green-500/30' : 'bg-midnight-800 border-midnight-600'}`}>
+                      <div>
+                        <p className="font-bold text-midnight-50 text-sm">{order.customer_name}</p>
+                        <p className="text-[10px] text-midnight-300">{order.event_date} | {order.customer_phone}</p>
+                      </div>
+                      {isSent ? (
+                        <span className="flex items-center gap-1 text-green-400 text-xs font-bold px-3 py-2">
+                          <CheckCircle2 className="h-4 w-4" /> Enviado
+                        </span>
+                      ) : (
+                        <a 
+                          href={getReminderWhatsAppLink(order)} 
+                          target="_blank" 
+                          rel="noreferrer"
+                          onClick={() => handleSendReminder(order.id)}
+                          className="flex items-center gap-1 bg-green-500 hover:bg-green-400 text-white text-xs font-bold px-3 py-2 rounded-lg transition-colors"
+                        >
+                          <MessageCircle className="h-3 w-3" /> Enviar
+                        </a>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            <div className="pt-2 border-t border-midnight-600/30 flex justify-between items-center text-xs text-midnight-400">
+              <span>Total enviados: {sentReminders.length} de {approvedOrders.length}</span>
+              <button type="button" onClick={() => setSentReminders([])} className="text-amber-400 hover:underline">Reiniciar contador</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Modales existentes */}
       {viewingReceipt && (
         <Modal onClose={() => setViewingReceipt(null)} title={`Reserva — ${viewingReceipt.customer_name}`}>
           <div className="space-y-4">
