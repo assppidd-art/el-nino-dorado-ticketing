@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Shield, Search, Eye, Check, X, Clock, CheckCircle2, XCircle, Theater, Users, TrendingUp, LogOut, ImageOff, Loader2, DollarSign, Phone, Mail, QrCode, Download, Printer, ScanLine, CalendarDays, Store, UserPlus } from 'lucide-react';
+import { Shield, Search, Eye, Check, X, Clock, CheckCircle2, XCircle, Theater, Users, TrendingUp, LogOut, ImageOff, Loader2, DollarSign, Phone, Mail, QrCode, Download, Printer, ScanLine, CalendarDays, Store, UserPlus, Bell } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { supabase } from '@/lib/supabaseClient';
 import { type OrderRow, type TicketRow, type ReservationStatus, type ZoneRow, type Attendee, COMMISSION_TEATRO, COMMISSION_GRUPO, PREVENTA_PRICE } from '@/types';
@@ -27,7 +27,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
   });
   const [manualAttendees, setManualAttendees] = useState<Attendee[]>([{ name: '', cedula: '', isChild: false }]);
 
-  // 👇 NUEVO ESTADO PARA EL FILTRO DE CSV
   const [exportDay, setExportDay] = useState<'Todos' | 'Sábado' | 'Domingo'>('Todos');
 
   const fetchOrders = useCallback(async () => {
@@ -203,7 +202,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     fetchOrders();
   };
 
-  // 👇 FUNCIÓN ACTUALIZADA CON EL FILTRO POR DÍA
   const exportToCSV = () => {
     const headers = [
       'ID_Entrada', 'ID_Orden', 'Fecha_Compra', 'Comprador', 'Cedula_Comprador', 'Telefono', 'Email', 
@@ -237,7 +235,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
           let dia = isSaturdayTicket ? 'Sábado 23 de Enero' : 'Domingo 24 de Enero';
           let zona = isSaturdayTicket ? getZoneName(r.zone_id_sat) : getZoneName(r.zone_id_sun);
 
-          // 👇 AQUI APLICAMOS EL FILTRO DEL SELECTOR
           if (exportDay === 'Sábado' && !isSaturdayTicket) return;
           if (exportDay === 'Domingo' && isSaturdayTicket) return;
 
@@ -278,16 +275,22 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     
-    // 👇 EL NOMBRE DEL ARCHIVO CAMBIA SEGÚN EL DÍA SELECCIONADO
     const fileDay = exportDay === 'Todos' ? 'Completa' : exportDay;
     link.download = `Lista_Asistencia_${fileDay}_${new Date().toISOString().split('T')[0]}.csv`;
     link.click();
     toast.success(`CSV (${exportDay}) descargado correctamente.`);
   };
 
-  const getWhatsAppLink = (order: OrderRow) => {
+  // 👇 FUNCIÓN ACTUALIZADA: MENSAJE DE RECORDATORIO
+  const getReminderWhatsAppLink = (order: OrderRow) => {
     const clean = order.customer_phone.replace(/\D/g, '');
-    const text = encodeURIComponent(`Hola ${order.customer_name}, te saludamos del grupo teatral Octava Estrella. Tu reserva para "El Niño Dorado" ha sido APROBADA. Aquí tienes tus entradas. ¡Disfruta la obra!`);
+    const message = `¡Hola ${order.customer_name}! 👋 Te recordamos que tu entrada para "El Niño Dorado" es el *${order.event_date}* a las *4:00 PM* en Teatrex El Bosque. 🎭 Por favor, ten a la mano tu código QR para agilizar tu entrada. ¡Te esperamos!`;
+    return `https://wa.me/${clean}?text=${encodeURIComponent(message)}`;
+  };
+
+  const getContactWhatsAppLink = (order: OrderRow) => {
+    const clean = order.customer_phone.replace(/\D/g, '');
+    const text = encodeURIComponent(`Hola ${order.customer_name}, te saludamos del grupo teatral Octava Estrella.`);
     return `https://wa.me/${clean}?text=${text}`;
   };
 
@@ -306,7 +309,6 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
               <ScanLine className="h-4 w-4" /> Escáner
             </button>
             
-            {/* 👇 AQUÍ ESTÁ EL NUEVO SELECTOR DE DÍA JUNTO AL BOTÓN CSV */}
             <div className="flex items-center bg-midnight-800 rounded-xl border border-gold-500/40 overflow-hidden shadow-sm">
               <select 
                 value={exportDay} 
@@ -377,7 +379,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                   
                   <Td>
                     <div className="flex gap-2">
-                      <a href={getWhatsAppLink(r)} target="_blank" rel="noreferrer" className="p-1.5 bg-green-500/10 text-green-400 rounded-lg hover:bg-green-500/20"><Phone className="h-4 w-4" /></a>
+                      <a href={getContactWhatsAppLink(r)} target="_blank" rel="noreferrer" title="Contactar" className="p-1.5 bg-green-500/10 text-green-400 rounded-lg hover:bg-green-500/20"><Phone className="h-4 w-4" /></a>
                       <a href={`mailto:${r.customer_email}`} className="p-1.5 bg-blue-500/10 text-blue-400 rounded-lg hover:bg-blue-500/20"><Mail className="h-4 w-4" /></a>
                     </div>
                   </Td>
@@ -388,6 +390,13 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                     <div className="flex gap-1.5">
                       <button type="button" onClick={() => setViewingReceipt(r)} className="p-2 bg-midnight-700/50 rounded-lg hover:text-gold-200"><Eye className="h-4 w-4" /></button>
                       
+                      {/* NUEVO BOTÓN DE RECORDATORIO (Solo para aprobados) */}
+                      {r.status === 'Aprobado' && (
+                        <a href={getReminderWhatsAppLink(r)} target="_blank" rel="noreferrer" title="Enviar Recordatorio" className="p-2 bg-emerald-500/10 text-emerald-400 rounded-lg hover:bg-emerald-500/20 border border-emerald-500/30">
+                          <Bell className="h-4 w-4" />
+                        </a>
+                      )}
+
                       {r.status === 'Aprobado' && (
                         <>
                           <button type="button" onClick={() => openTicketsModal(r)} className="p-2 bg-gold-500/20 text-gold-300 rounded-lg hover:bg-gold-500/30"><QrCode className="h-4 w-4" /></button>
@@ -445,7 +454,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
 
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => setViewingReceipt(r)} className="flex-1 flex justify-center items-center gap-2 py-2 bg-midnight-700/50 rounded-lg text-sm text-midnight-200"><Eye className="h-4 w-4" /> Comprobante</button>
-                <a href={getWhatsAppLink(r)} target="_blank" rel="noreferrer" className="flex justify-center items-center p-2 bg-green-500/10 text-green-400 rounded-lg"><Phone className="h-4 w-4" /></a>
+                <a href={getContactWhatsAppLink(r)} target="_blank" rel="noreferrer" className="flex justify-center items-center p-2 bg-green-500/10 text-green-400 rounded-lg"><Phone className="h-4 w-4" /></a>
                 <a href={`mailto:${r.customer_email}`} className="flex justify-center items-center p-2 bg-blue-500/10 text-blue-400 rounded-lg"><Mail className="h-4 w-4" /></a>
               </div>
 
@@ -457,13 +466,19 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
               )}
               
               {r.status === 'Aprobado' && (
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => openTicketsModal(r)} className="flex-1 flex justify-center items-center gap-1 py-2.5 bg-gold-500/20 text-gold-300 font-bold rounded-lg active:bg-gold-500/40"><QrCode className="h-4 w-4" /> Ver QRs</button>
-                  {r.payment_method === 'Efectivo' && (
-                    <button type="button" onClick={() => handleReject(r.id)} className="flex-1 flex justify-center items-center gap-1 py-2.5 bg-red-500/20 text-red-400 font-bold rounded-lg active:bg-red-500/40">
-                      <X className="h-4 w-4" /> Cancelar
-                    </button>
-                  )}
+                <div className="flex flex-col gap-2">
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => openTicketsModal(r)} className="flex-1 flex justify-center items-center gap-1 py-2.5 bg-gold-500/20 text-gold-300 font-bold rounded-lg active:bg-gold-500/40"><QrCode className="h-4 w-4" /> Ver QRs</button>
+                    {r.payment_method === 'Efectivo' && (
+                      <button type="button" onClick={() => handleReject(r.id)} className="flex-1 flex justify-center items-center gap-1 py-2.5 bg-red-500/20 text-red-400 font-bold rounded-lg active:bg-red-500/40">
+                        <X className="h-4 w-4" /> Cancelar
+                      </button>
+                    )}
+                  </div>
+                  {/* BOTÓN DE RECORDATORIO EN CELULAR */}
+                  <a href={getReminderWhatsAppLink(r)} target="_blank" rel="noreferrer" className="w-full flex justify-center items-center gap-1 py-2.5 bg-emerald-500/20 text-emerald-400 font-bold rounded-lg active:bg-emerald-500/40">
+                    <Bell className="h-4 w-4" /> Enviar Recordatorio
+                  </a>
                 </div>
               )}
 
