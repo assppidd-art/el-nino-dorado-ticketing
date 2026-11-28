@@ -26,12 +26,24 @@ export default function TicketForm({ onBack }: TicketFormProps) {
   const [attendees, setAttendees] = useState<Attendee[]>([]);
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  
+  // Referencia para hacer scroll hacia el mensaje de error
+  const errorRef = useRef<HTMLDivElement>(null);
 
   const qtySatActive = isSaturday ? qtySaturday : 0;
   const qtySunActive = isSunday ? qtySunday : 0;
   const totalQuantity = qtySatActive + qtySunActive;
   const total = totalQuantity * PREVENTA_PRICE;
   const isCash = paymentMethod === 'Efectivo';
+
+  // Función mágica: Muestra el error y sube la pantalla automáticamente
+  const showError = (message: string) => {
+    setError(message);
+    // Esperamos un milisegundo a que React dibuje el error, y subimos la pantalla
+    setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 50);
+  };
 
   useEffect(() => {
     async function fetchZones() {
@@ -102,24 +114,26 @@ export default function TicketForm({ onBack }: TicketFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSaturday && !selectedZoneSat) { setError('Selecciona una zona para el Sábado.'); return; }
-    if (isSunday && !selectedZoneSun) { setError('Selecciona una zona para el Domingo.'); return; }
-    if (totalQuantity === 0) { setError('Debes seleccionar al menos una entrada.'); return; }
+    
+    // Usamos showError en lugar de setError para que la pantalla suba
+    if (isSaturday && !selectedZoneSat) { showError('Por favor, selecciona una zona para el Sábado.'); return; }
+    if (isSunday && !selectedZoneSun) { showError('Por favor, selecciona una zona para el Domingo.'); return; }
+    if (totalQuantity === 0) { showError('Debes seleccionar al menos una entrada.'); return; }
 
     if (isSaturday && qtySaturday > (selectedZoneSat?.available_sat || 0)) {
-      setError(`Lo sentimos, solo quedan ${selectedZoneSat?.available_sat} asientos el Sábado en ${selectedZoneSat?.name}.`);
+      showError(`Lo sentimos, solo quedan ${selectedZoneSat?.available_sat} asientos el Sábado en ${selectedZoneSat?.name}.`);
       return;
     }
     if (isSunday && qtySunday > (selectedZoneSun?.available_sun || 0)) {
-      setError(`Lo sentimos, solo quedan ${selectedZoneSun?.available_sun} asientos el Domingo en ${selectedZoneSun?.name}.`);
+      showError(`Lo sentimos, solo quedan ${selectedZoneSun?.available_sun} asientos el Domingo en ${selectedZoneSun?.name}.`);
       return;
     }
 
     const invalidAttendee = attendees.find(a => !a.name || !a.cedula);
-    if (invalidAttendee) { setError('Debes llenar el nombre y cédula/edad de todas las entradas.'); return; }
+    if (invalidAttendee) { showError('Debes llenar el nombre y cédula/edad de todas las entradas.'); return; }
 
     if (!isCash && !fileData) {
-      setError('El comprobante de pago es obligatorio para Transferencia o Pago Móvil.');
+      showError('El comprobante de pago es obligatorio para Transferencia o Pago Móvil.');
       return;
     }
 
@@ -131,7 +145,7 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       const fileExt = fileData.name.split('.').pop();
       const filePath = `recibos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${fileExt}`;
       const { error: uploadError } = await supabase.storage.from('recibos').upload(filePath, fileData);
-      if (uploadError) { setError('Error al subir el comprobante.'); setLoading(false); return; }
+      if (uploadError) { showError('Error al subir el comprobante.'); setLoading(false); return; }
       const { data: urlData } = supabase.storage.from('recibos').getPublicUrl(filePath);
       receiptUrl = urlData.publicUrl;
     }
@@ -169,8 +183,8 @@ export default function TicketForm({ onBack }: TicketFormProps) {
     });
 
     if (insertError) {
-      if (insertError.code === '23505') setError('Este correo electrónico ya tiene una reserva.');
-      else setError('Error al enviar la reserva.');
+      if (insertError.code === '23505') showError('Este correo electrónico ya tiene una reserva.');
+      else showError('Error al enviar la reserva.');
       setLoading(false);
       return;
     }
@@ -200,7 +214,13 @@ export default function TicketForm({ onBack }: TicketFormProps) {
         <button onClick={onBack} className="mb-6 inline-flex items-center gap-2 font-body text-sm text-midnight-200 hover:text-gold-200"><ArrowLeft className="h-4 w-4" /> Volver</button>
         <div className="mb-8 text-center"><h2 className="font-display text-3xl sm:text-4xl font-bold text-gold-200">Reserva tus entradas</h2></div>
         
-        {error && <div className="mb-6 flex items-start gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3"><AlertCircle className="h-5 w-5 text-red-400" /><p className="text-sm text-red-300">{error}</p></div>}
+        {/* Aquí está el contenedor del error. Si hay error, se muestra */}
+        {error && (
+          <div ref={errorRef} className="mb-6 flex items-start gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 animate-pulse">
+            <AlertCircle className="h-5 w-5 text-red-400 shrink-0" />
+            <p className="text-sm text-red-300 font-medium">{error}</p>
+          </div>
+        )}
         
         <form onSubmit={handleSubmit} className="space-y-6">
           
@@ -227,7 +247,7 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                     <label className="text-xs text-midnight-200 block mb-1">Elige tu zona</label>
                     <div className="grid grid-cols-2 gap-2">
                       {zones.map(zone => (
-                        <button key={zone.id} type="button" onClick={() => setSelectedZoneSat(zone)} className={`p-2 rounded-lg border text-sm font-semibold transition-all ${selectedZoneSat?.id === zone.id ? 'border-gold-400 bg-gold-500/20 text-gold-200' : 'border-midnight-600 text-midnight-300 hover:border-gold-500/50'}`}>
+                        <button key={zone.id} type="button" onClick={() => { setSelectedZoneSat(zone); setError(null); }} className={`p-2 rounded-lg border text-sm font-semibold transition-all ${selectedZoneSat?.id === zone.id ? 'border-gold-400 bg-gold-500/20 text-gold-200' : 'border-midnight-600 text-midnight-300 hover:border-gold-500/50'}`}>
                           {zone.name} <span className="block text-[10px] font-normal text-midnight-400">{zone.available_sat} disp.</span>
                         </button>
                       ))}
@@ -258,7 +278,7 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                     <label className="text-xs text-midnight-200 block mb-1">Elige tu zona</label>
                     <div className="grid grid-cols-2 gap-2">
                       {zones.map(zone => (
-                        <button key={zone.id} type="button" onClick={() => setSelectedZoneSun(zone)} className={`p-2 rounded-lg border text-sm font-semibold transition-all ${selectedZoneSun?.id === zone.id ? 'border-gold-400 bg-gold-500/20 text-gold-200' : 'border-midnight-600 text-midnight-300 hover:border-gold-500/50'}`}>
+                        <button key={zone.id} type="button" onClick={() => { setSelectedZoneSun(zone); setError(null); }} className={`p-2 rounded-lg border text-sm font-semibold transition-all ${selectedZoneSun?.id === zone.id ? 'border-gold-400 bg-gold-500/20 text-gold-200' : 'border-midnight-600 text-midnight-300 hover:border-gold-500/50'}`}>
                           {zone.name} <span className="block text-[10px] font-normal text-midnight-400">{zone.available_sun} disp.</span>
                         </button>
                       ))}
@@ -278,17 +298,14 @@ export default function TicketForm({ onBack }: TicketFormProps) {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="text-sm text-midnight-100">Nombre Completo *</label>
-                {/* FILTRO: Solo letras y espacios */}
                 <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '') })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" />
               </div>
               <div>
                 <label className="text-sm text-midnight-100">Cédula *</label>
-                {/* FILTRO: Solo números, V, E y guiones */}
                 <input type="text" required value={form.cedula} onChange={(e) => setForm({ ...form, cedula: e.target.value.replace(/[^0-9VvEe-]/g, '') })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" />
               </div>
               <div>
                 <label className="text-sm text-midnight-100">Teléfono * (Ej: 04121234567)</label>
-                {/* FILTRO: Solo números y el signo + */}
                 <input type="tel" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^0-9+]/g, '') })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" />
               </div>
               <div><label className="text-sm text-midnight-100">Email *</label><input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-3 text-sm text-midnight-50 mt-1" /></div>
@@ -320,7 +337,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
-                          {/* FILTRO ASISTENTE SÁBADO: Solo letras */}
                           <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={attendees[i]?.name || ''} onChange={(e) => updateAttendee(i, 'name', e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''))} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
                         </div>
                         <div className="flex gap-2">
@@ -328,7 +344,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                             <option value="cedula">C.I.</option>
                             <option value="edad">Edad</option>
                           </select>
-                          {/* FILTRO CÉDULA/EDAD SÁBADO */}
                           <input type="text" placeholder={attendees[i]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[i]?.cedula || ''} onChange={(e) => {
                             const val = attendees[i]?.isChild ? e.target.value.replace(/[^0-9]/g, '') : e.target.value.replace(/[^0-9VvEe-]/g, '');
                             updateAttendee(i, 'cedula', val);
@@ -365,7 +380,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
-                            {/* FILTRO ASISTENTE DOMINGO: Solo letras */}
                             <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={attendees[actualIndex]?.name || ''} onChange={(e) => updateAttendee(actualIndex, 'name', e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''))} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
                           </div>
                           <div className="flex gap-2">
@@ -373,7 +387,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                               <option value="cedula">C.I.</option>
                               <option value="edad">Edad</option>
                             </select>
-                            {/* FILTRO CÉDULA/EDAD DOMINGO */}
                             <input type="text" placeholder={attendees[actualIndex]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[actualIndex]?.cedula || ''} onChange={(e) => {
                               const val = attendees[actualIndex]?.isChild ? e.target.value.replace(/[^0-9]/g, '') : e.target.value.replace(/[^0-9VvEe-]/g, '');
                               updateAttendee(actualIndex, 'cedula', val);
