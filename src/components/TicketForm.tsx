@@ -7,13 +7,14 @@ interface TicketFormProps { onBack: () => void; }
 
 export default function TicketForm({ onBack }: TicketFormProps) {
   const [submitted, setSubmitted] = useState(false);
-  const [selectedZone, setSelectedZone] = useState<ZoneRow | null>(null);
   
-  // ESTADOS NUEVOS PARA MÚLTIPLES DÍAS
+  // Estados separados por día
   const [isSaturday, setIsSaturday] = useState(true);
   const [isSunday, setIsSunday] = useState(false);
   const [qtySaturday, setQtySaturday] = useState(1);
   const [qtySunday, setQtySunday] = useState(1);
+  const [selectedZoneSat, setSelectedZoneSat] = useState<ZoneRow | null>(null);
+  const [selectedZoneSun, setSelectedZoneSun] = useState<ZoneRow | null>(null);
 
   const [zones, setZones] = useState<ZoneRow[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Transferencia');
@@ -27,7 +28,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // CÁLCULOS DINÁMICOS
   const qtySatActive = isSaturday ? qtySaturday : 0;
   const qtySunActive = isSunday ? qtySunday : 0;
   const totalQuantity = qtySatActive + qtySunActive;
@@ -43,7 +43,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
     fetchZones();
   }, []);
 
-  // Sincronizar asistentes con la cantidad total
   useEffect(() => {
     const newAttendees = [...attendees];
     if (totalQuantity > newAttendees.length) {
@@ -60,7 +59,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
     setAttendees(newArr);
   };
 
-  // 🛠️ FUNCIÓN PARA COPIAR AL PORTAPAPELES (Intacta)
   const copyToClipboard = (text: string) => {
     if (navigator.clipboard && window.isSecureContext) {
       return navigator.clipboard.writeText(text);
@@ -77,7 +75,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
     }
   };
 
-  // 🔄 Copiar datos según método de pago (Intacto)
   const handleCopyPaymentInfo = async () => {
     let textToCopy = '';
     if (paymentMethod === 'Pago Móvil') {
@@ -96,11 +93,17 @@ export default function TicketForm({ onBack }: TicketFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedZone) { setError('Selecciona una zona.'); return; }
-    if (totalQuantity === 0) { setError('Debes seleccionar al menos una entrada para algún día.'); return; }
-    
-    if (totalQuantity > selectedZone.available_seats) {
-      setError(`Lo sentimos, solo quedan ${selectedZone.available_seats} asientos en ${selectedZone.name}.`);
+    if (isSaturday && !selectedZoneSat) { setError('Selecciona una zona para el Sábado.'); return; }
+    if (isSunday && !selectedZoneSun) { setError('Selecciona una zona para el Domingo.'); return; }
+    if (totalQuantity === 0) { setError('Debes seleccionar al menos una entrada.'); return; }
+
+    // Validar inventario por día
+    if (isSaturday && qtySaturday > (selectedZoneSat?.available_sat || 0)) {
+      setError(`Lo sentimos, solo quedan ${selectedZoneSat?.available_sat} asientos el Sábado en ${selectedZoneSat?.name}.`);
+      return;
+    }
+    if (isSunday && qtySunday > (selectedZoneSun?.available_sun || 0)) {
+      setError(`Lo sentimos, solo quedan ${selectedZoneSun?.available_sun} asientos el Domingo en ${selectedZoneSun?.name}.`);
       return;
     }
 
@@ -133,25 +136,29 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       cedula: att.isChild ? `Edad: ${att.cedula}` : att.cedula
     }));
 
-    // Crear el texto descriptivo de los días elegidos
     let eventDateText = '';
-    if (isSaturday && isSunday) eventDateText = `Sábado (${qtySaturday}) / Domingo (${qtySunday})`;
-    else if (isSaturday) eventDateText = `Sábado (${qtySaturday})`;
-    else if (isSunday) eventDateText = `Domingo (${qtySunday})`;
+    if (isSaturday && isSunday) eventDateText = `Sábado / Domingo`;
+    else if (isSaturday) eventDateText = `Sábado 23 de Enero`;
+    else if (isSunday) eventDateText = `Domingo 24 de Enero`;
 
     const { error: insertError } = await supabase.from('orders').insert({
       customer_name: form.name,
       customer_id_number: form.cedula,
       customer_phone: cleanPhone,
       customer_email: form.email.toLowerCase(),
-      zone_id: selectedZone.id,
+      // Como ahora hay dos zonas posibles, usamos la del sábado como principal, o la del domingo si no hay sábado
+      zone_id: selectedZoneSat?.id || selectedZoneSun?.id, 
       quantity: totalQuantity,
       payment_method: paymentMethod,
       total_bs: total,
       status: 'Pendiente',
       receipt_image_url: receiptUrl,
       attendees: formattedAttendees,
-      event_date: eventDateText
+      event_date: eventDateText,
+      qty_saturday: qtySatActive,
+      qty_sunday: qtySunActive,
+      zone_id_sat: selectedZoneSat?.id || null,
+      zone_id_sun: selectedZoneSun?.id || null
     });
 
     if (insertError) {
@@ -190,57 +197,70 @@ export default function TicketForm({ onBack }: TicketFormProps) {
         
         <form onSubmit={handleSubmit} className="space-y-6">
           
-          {/* SELECCIÓN DE DÍA Y ZONA */}
-          <div className="rounded-2xl glass-card p-6 space-y-4">
-            <h3 className="font-display text-lg font-semibold text-gold-200">Elige tu función y zona</h3>
+          {/* BLOQUES DE SELECCIÓN POR DÍA */}
+          <div className="space-y-4">
             
-            {/* INTERRUPTORES DE DÍAS */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className={`rounded-xl border-2 p-4 transition-all ${isSaturday ? 'border-gold-400 bg-gold-500/10' : 'border-midnight-600/40 bg-midnight-800/20'}`}>
-                <button type="button" onClick={() => setIsSaturday(!isSaturday)} className="w-full flex items-center justify-between mb-2">
-                  <span className={`font-semibold ${isSaturday ? 'text-gold-200' : 'text-midnight-300'}`}>Sábado 23 de Enero</span>
-                  <div className={`h-5 w-5 rounded border flex items-center justify-center ${isSaturday ? 'bg-gold-500 border-gold-500' : 'border-midnight-500'}`}>
-                    {isSaturday && <Check className="h-4 w-4 text-midnight-900" />}
-                  </div>
+            {/* SÁBADO */}
+            <div className={`rounded-2xl border-2 p-6 transition-all ${isSaturday ? 'border-gold-400 bg-gold-500/5' : 'border-midnight-600/40 bg-midnight-900/30'}`}>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className={`font-display text-lg font-semibold ${isSaturday ? 'text-gold-200' : 'text-midnight-400'}`}>Sábado 23 de Enero</h3>
+                <button type="button" onClick={() => setIsSaturday(!isSaturday)} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-bold transition-all ${isSaturday ? 'bg-gold-500 text-midnight-900' : 'bg-midnight-700 text-midnight-300'}`}>
+                  {isSaturday ? 'Seleccionado' : 'Seleccionar'}
                 </button>
-                {isSaturday && (
-                  <div className="animate-fade-in mt-3">
-                    <label className="text-xs text-midnight-200 block mb-1">Cantidad</label>
+              </div>
+
+              {isSaturday && (
+                <div className="animate-fade-in grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-midnight-200 block mb-1">Cantidad de entradas</label>
                     <select value={qtySaturday} onChange={(e) => setQtySaturday(Number(e.target.value))} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50">
                       {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n} className="bg-midnight-800">{n} entrada{n > 1 ? 's' : ''}</option>)}
                     </select>
                   </div>
-                )}
+                  <div>
+                    <label className="text-xs text-midnight-200 block mb-1">Elige tu zona</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {zones.map(zone => (
+                        <button key={zone.id} type="button" onClick={() => setSelectedZoneSat(zone)} className={`p-2 rounded-lg border text-sm font-semibold transition-all ${selectedZoneSat?.id === zone.id ? 'border-gold-400 bg-gold-500/20 text-gold-200' : 'border-midnight-600 text-midnight-300 hover:border-gold-500/50'}`}>
+                          {zone.name} <span className="block text-[10px] font-normal text-midnight-400">{zone.available_sat} disp.</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* DOMINGO */}
+            <div className={`rounded-2xl border-2 p-6 transition-all ${isSunday ? 'border-gold-400 bg-gold-500/5' : 'border-midnight-600/40 bg-midnight-900/30'}`}>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className={`font-display text-lg font-semibold ${isSunday ? 'text-gold-200' : 'text-midnight-400'}`}>Domingo 24 de Enero</h3>
+                <button type="button" onClick={() => setIsSunday(!isSunday)} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-bold transition-all ${isSunday ? 'bg-gold-500 text-midnight-900' : 'bg-midnight-700 text-midnight-300'}`}>
+                  {isSunday ? 'Seleccionado' : 'Seleccionar'}
+                </button>
               </div>
 
-              <div className={`rounded-xl border-2 p-4 transition-all ${isSunday ? 'border-gold-400 bg-gold-500/10' : 'border-midnight-600/40 bg-midnight-800/20'}`}>
-                <button type="button" onClick={() => setIsSunday(!isSunday)} className="w-full flex items-center justify-between mb-2">
-                  <span className={`font-semibold ${isSunday ? 'text-gold-200' : 'text-midnight-300'}`}>Domingo 24 de Enero</span>
-                  <div className={`h-5 w-5 rounded border flex items-center justify-center ${isSunday ? 'bg-gold-500 border-gold-500' : 'border-midnight-500'}`}>
-                    {isSunday && <Check className="h-4 w-4 text-midnight-900" />}
-                  </div>
-                </button>
-                {isSunday && (
-                  <div className="animate-fade-in mt-3">
-                    <label className="text-xs text-midnight-200 block mb-1">Cantidad</label>
+              {isSunday && (
+                <div className="animate-fade-in grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs text-midnight-200 block mb-1">Cantidad de entradas</label>
                     <select value={qtySunday} onChange={(e) => setQtySunday(Number(e.target.value))} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50">
                       {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n} className="bg-midnight-800">{n} entrada{n > 1 ? 's' : ''}</option>)}
                     </select>
                   </div>
-                )}
-              </div>
+                  <div>
+                    <label className="text-xs text-midnight-200 block mb-1">Elige tu zona</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {zones.map(zone => (
+                        <button key={zone.id} type="button" onClick={() => setSelectedZoneSun(zone)} className={`p-2 rounded-lg border text-sm font-semibold transition-all ${selectedZoneSun?.id === zone.id ? 'border-gold-400 bg-gold-500/20 text-gold-200' : 'border-midnight-600 text-midnight-300 hover:border-gold-500/50'}`}>
+                          {zone.name} <span className="block text-[10px] font-normal text-midnight-400">{zone.available_sun} disp.</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
-
-            {zonesLoading ? <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 text-gold-300 animate-spin" /></div> : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2 border-t border-midnight-600/30 mt-4">
-                {zones.map((zone) => (
-                  <button key={zone.id} type="button" onClick={() => setSelectedZone(zone)} className={`relative rounded-2xl border-2 p-5 text-left transition-all ${selectedZone?.id === zone.id ? 'border-gold-400 bg-gold-500/10' : 'border-midnight-600/40 bg-midnight-800/40'}`}>
-                    <p className="font-display text-xl font-bold text-gold-100">{zone.name}</p>
-                    <p className="mt-1 font-body text-sm text-midnight-200">Disponibles: <span className="font-semibold text-gold-300">{zone.available_seats}</span></p>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="rounded-2xl glass-card p-6 space-y-4">
@@ -256,38 +276,59 @@ export default function TicketForm({ onBack }: TicketFormProps) {
           <div className="rounded-2xl glass-card p-6 space-y-4">
             <h3 className="font-display text-lg font-semibold text-gold-200">Entradas y pago</h3>
             
-            {totalQuantity > 0 && (
+            {/* INVITADOS SÁBADO */}
+            {isSaturday && qtySaturday > 0 && (
               <div className="pt-4 border-t border-midnight-600/30">
-                <p className="text-sm text-gold-200 mb-1 font-semibold">Datos de los invitados (Total: {totalQuantity})</p>
-                <p className="text-xs text-midnight-300 mb-3 italic">
-                  * Si el invitado es un niño pequeño y no tiene cédula, selecciona "Edad" e ingresa cuántos años tiene.
+                <p className="text-sm text-gold-200 mb-1 font-semibold flex items-center gap-2">
+                  <CalendarDays className="h-4 w-4" /> Invitados Sábado ({selectedZoneSat?.name})
                 </p>
-
+                <p className="text-xs text-midnight-300 mb-3 italic">* Si es niño sin cédula, selecciona "Edad".</p>
                 <div className="space-y-3">
-                  {attendees.map((att, i) => (
-                    <div key={i} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <input type="text" placeholder={`Nombre Invitado ${i + 1}`} required value={att.name} onChange={(e) => updateAttendee(i, 'name', e.target.value)} className="w-full rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-2 text-sm text-midnight-50" />
-                      
+                  {Array.from({ length: qtySaturday }).map((_, i) => (
+                    <div key={`sat-${i}`} className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-midnight-900/40 p-3 rounded-xl border border-midnight-700/50">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
+                        <input type="text" placeholder={`Nombre Invitado ${i + 1}`} required value={attendees[i]?.name || ''} onChange={(e) => updateAttendee(i, 'name', e.target.value)} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                      </div>
                       <div className="flex gap-2">
-                        <select 
-                          value={att.isChild ? 'edad' : 'cedula'} 
-                          onChange={(e) => updateAttendee(i, 'isChild', e.target.value === 'edad')}
-                          className="w-1/3 rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50"
-                        >
+                        <select value={attendees[i]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(i, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
                           <option value="cedula">C.I.</option>
                           <option value="edad">Edad</option>
                         </select>
-                        <input 
-                          type="text" 
-                          placeholder={att.isChild ? "Ej: 5" : "Ej: V-12345678"} 
-                          required 
-                          value={att.cedula} 
-                          onChange={(e) => updateAttendee(i, 'cedula', e.target.value)} 
-                          className="w-2/3 rounded-xl border border-midnight-600/50 bg-midnight-800/50 px-4 py-2 text-sm text-midnight-50" 
-                        />
+                        <input type="text" placeholder={attendees[i]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[i]?.cedula || ''} onChange={(e) => updateAttendee(i, 'cedula', e.target.value)} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
                       </div>
                     </div>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {/* INVITADOS DOMINGO */}
+            {isSunday && qtySunday > 0 && (
+              <div className="pt-4 border-t border-midnight-600/30">
+                <p className="text-sm text-gold-200 mb-1 font-semibold flex items-center gap-2">
+                  <CalendarDays className="h-4 w-4" /> Invitados Domingo ({selectedZoneSun?.name})
+                </p>
+                <p className="text-xs text-midnight-300 mb-3 italic">* Si es niño sin cédula, selecciona "Edad".</p>
+                <div className="space-y-3">
+                  {Array.from({ length: qtySunday }).map((_, i) => {
+                    const actualIndex = qtySaturday + i; // Índice real en el array de asistentes
+                    return (
+                      <div key={`sun-${i}`} className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-midnight-900/40 p-3 rounded-xl border border-midnight-700/50">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
+                          <input type="text" placeholder={`Nombre Invitado ${i + 1}`} required value={attendees[actualIndex]?.name || ''} onChange={(e) => updateAttendee(actualIndex, 'name', e.target.value)} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                        </div>
+                        <div className="flex gap-2">
+                          <select value={attendees[actualIndex]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(actualIndex, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
+                            <option value="cedula">C.I.</option>
+                            <option value="edad">Edad</option>
+                          </select>
+                          <input type="text" placeholder={attendees[actualIndex]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[actualIndex]?.cedula || ''} onChange={(e) => updateAttendee(actualIndex, 'cedula', e.target.value)} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -301,44 +342,20 @@ export default function TicketForm({ onBack }: TicketFormProps) {
               </div>
             </div>
 
-            {/* DATOS BANCARIOS DINÁMICOS (Intactos) */}
             {!isCash && (
               <div className="bg-midnight-800 p-4 rounded-xl border border-gold-500/20 text-sm">
                 <div className="flex justify-between items-center mb-3">
                   <p className="font-bold text-gold-300">Datos para {paymentMethod}:</p>
-                  <button
-                    type="button"
-                    onClick={handleCopyPaymentInfo}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      copied ? 'bg-green-500/20 text-green-400' : 'bg-gold-500/20 text-gold-200 hover:bg-gold-500/30'
-                    }`}
-                  >
-                    {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                    {copied ? '¡Copiado!' : 'Copiar Datos'}
+                  <button type="button" onClick={handleCopyPaymentInfo} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${copied ? 'bg-green-500/20 text-green-400' : 'bg-gold-500/20 text-gold-200 hover:bg-gold-500/30'}`}>
+                    {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} {copied ? '¡Copiado!' : 'Copiar'}
                   </button>
                 </div>
-                
                 <div className="space-y-1 text-midnight-200">
                   <p><b className="text-midnight-100">Banco:</b> Venezuela (0102)</p>
-                  
-                  {paymentMethod === 'Pago Móvil' && (
-                    <>
-                      <p><b className="text-midnight-100">Cédula:</b> V-10.697.503</p>
-                      <p><b className="text-midnight-100">Teléfono:</b> 0424-8046815</p>
-                    </>
-                  )}
-
-                  {paymentMethod === 'Transferencia' && (
-                    <>
-                      <p><b className="text-midnight-100">Titular:</b> DANIEL ALEJANDRO MENDOZA GALINDO</p>
-                      <p><b className="text-midnight-100">Cuenta:</b> 01020231100000294900</p>
-                    </>
-                  )}
+                  {paymentMethod === 'Pago Móvil' && (<><p><b className="text-midnight-100">Cédula:</b> V-10.697.503</p><p><b className="text-midnight-100">Teléfono:</b> 0424-8046815</p></>)}
+                  {paymentMethod === 'Transferencia' && (<><p><b className="text-midnight-100">Titular:</b> DANIEL ALEJANDRO MENDOZA GALINDO</p><p><b className="text-midnight-100">Cuenta:</b> 01020231100000294900</p></>)}
                 </div>
-                
-                <p className="text-xs text-midnight-400 mt-3 italic">
-                  * Por favor, envía el comprobante abajo para validar tu reserva.
-                </p>
+                <p className="text-xs text-midnight-400 mt-3 italic">* Por favor, envía el comprobante abajo para validar tu reserva.</p>
               </div>
             )}
 
@@ -351,20 +368,22 @@ export default function TicketForm({ onBack }: TicketFormProps) {
             </div>
           </div>
 
-          {/* Totalizador (Nuevo, para mostrar el desglose) */}
+          {/* TOTALIZADOR */}
           {totalQuantity > 0 && (
-            <div className="bg-midnight-900 p-4 rounded-xl border border-gold-500/40 flex justify-between items-center">
-              <div className="flex flex-col">
+            <div className="bg-midnight-900 p-4 rounded-xl border border-gold-500/40 flex flex-col gap-2">
+              <div className="flex justify-between items-center">
                 <span className="text-midnight-100 font-semibold">Total a pagar:</span>
-                <span className="text-xs text-midnight-400">
-                  {isSaturday && `Sáb (${qtySaturday})`} {isSaturday && isSunday && ' + '} {isSunday && `Dom (${qtySunday})`} = {totalQuantity} entradas
-                </span>
+                <span className="text-2xl font-bold text-gold-300">{total.toLocaleString('es-VE')} Bs.</span>
               </div>
-              <span className="text-2xl font-bold text-gold-300">{total.toLocaleString('es-VE')} Bs.</span>
+              <div className="text-xs text-midnight-400 text-right">
+                {isSaturday && `Sábado (${qtySaturday} en ${selectedZoneSat?.name})`} 
+                {isSaturday && isSunday && ' + '} 
+                {isSunday && `Domingo (${qtySunday} en ${selectedZoneSun?.name})`}
+              </div>
             </div>
           )}
 
-          <button type="submit" disabled={!selectedZone || totalQuantity === 0 || loading} className="w-full rounded-2xl gold-gradient px-6 py-4 font-display text-lg font-bold text-midnight-900 disabled:opacity-40">
+          <button type="submit" disabled={totalQuantity === 0 || loading} className="w-full rounded-2xl gold-gradient px-6 py-4 font-display text-lg font-bold text-midnight-900 disabled:opacity-40">
             {loading ? 'Enviando...' : 'Enviar Reserva'}
           </button>
         </form>
