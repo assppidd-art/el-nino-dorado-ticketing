@@ -187,18 +187,38 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     fetchOrders();
   };
 
-  // CSV actualizado que separa a cada asistente por su día y zona correcta
+  // CSV actualizado con ID único, fecha, separación de edad/cédula y protección para Excel
   const exportToCSV = () => {
     const headers = [
-      'ID Orden', 'Comprador', 'Cedula Comprador', 'Telefono', 'Email', 
-      'Día Obra', 'Zona', 'Asistente', 'Cedula/Edad', 
-      'Estado', 'Metodo Pago', 'Total_Bs'
+      'ID_Entrada', 'ID_Orden', 'Fecha_Compra', 'Comprador', 'Cedula_Comprador', 'Telefono', 'Email', 
+      'Día_Obra', 'Zona', 'Asistente', 'Tipo_Asistente', 'Documento_Edad', 
+      'Estado', 'Metodo_Pago', 'Precio_Unitario', 'Total_Orden'
     ];
     
     const rows: string[] = [];
 
+    // Función auxiliar para escapar comas y comillas en los textos
+    const esc = (str: any) => {
+      if (str === null || str === undefined) return '""';
+      return `"${String(str).replace(/"/g, '""')}"`;
+    };
+
+    // Función auxiliar para forzar a Excel a tratar números largos como TEXTO (evita el 1.23E+11)
+    const forceText = (str: any) => {
+      if (!str) return '""';
+      return `="${String(str).replace(/"/g, '""')}"`;
+    };
+
     filtered.forEach(r => {
       if (r.attendees && r.attendees.length > 0) {
+        const totalQty = r.attendees.length;
+        // Calculamos el precio de 1 sola entrada
+        const unitPrice = totalQty > 0 ? Math.round((r.total_bs || 0) / totalQty) : 0;
+        
+        // Formateamos la fecha de compra
+        const dateObj = r.created_at ? new Date(r.created_at) : new Date();
+        const purchaseDate = `${dateObj.toLocaleDateString('es-VE')} ${dateObj.toLocaleTimeString('es-VE')}`;
+
         r.attendees.forEach((att, index) => {
           let dia = '';
           let zona = '';
@@ -212,10 +232,35 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
             zona = getZoneName(r.zone_id_sun);
           }
 
+          // Separar Edad de Cédula
+          let tipoAsistente = 'Adulto';
+          let documento = att.cedula;
+
+          if (att.cedula && att.cedula.toString().toLowerCase().includes('edad:')) {
+            tipoAsistente = 'Niño';
+            documento = att.cedula.replace(/edad:/i, '').trim(); // Quitamos la palabra "Edad:"
+          }
+
+          // Creamos un ID único por cada entrada (Ej: ORD-8-01, ORD-8-02)
+          const ticketId = `ORD-${r.id}-${String(index + 1).padStart(2, '0')}`;
+
           rows.push([
-            r.id, `"${r.customer_name}"`, r.customer_id_number, r.customer_phone, r.customer_email,
-            `"${dia}"`, `"${zona}"`, 
-            `"${att.name}"`, att.cedula, r.status, r.payment_method, r.total_bs
+            esc(ticketId),           // ID único de la entrada
+            esc(r.id),               // ID de la orden
+            esc(purchaseDate),       // Fecha y hora de compra
+            esc(r.customer_name),    // Comprador
+            forceText(r.customer_id_number), // Cédula del comprador (Protegida)
+            forceText(r.customer_phone),     // Teléfono (Protegido)
+            esc(r.customer_email),   // Email
+            esc(dia),                // Día de la obra
+            esc(zona),               // Zona
+            esc(att.name),           // Nombre del asistente
+            esc(tipoAsistente),      // Adulto o Niño
+            forceText(documento),    // Cédula o Edad del asistente (Protegida)
+            esc(r.status),           // Estado
+            esc(r.payment_method),   // Método de pago
+            esc(unitPrice),          // Cuánto vale 1 entrada de esta orden
+            esc(r.total_bs)          // Total de la orden
           ].join(','));
         });
       }
