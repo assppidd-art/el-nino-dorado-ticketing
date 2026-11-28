@@ -195,7 +195,7 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       `${!isCash ? 'Aquí adjunto mi comprobante de pago.' : 'Pagaré en efectivo en taquilla.'}`
     );
     // El número de teléfono del teatro (agregando el código de país 58)
-    const whatsappLink = `https://wa.me/584248046815?text=${whatsappMessage}`;
+    const whatsappLink = `https://wa.me/584242844384?text=${whatsappMessage}`;
 
     return (
       <div className="relative min-h-screen flex items-center justify-center bg-night-sky pt-20 pb-12 px-6">
