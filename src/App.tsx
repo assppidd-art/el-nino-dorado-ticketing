@@ -160,6 +160,9 @@ function App() {
       {page === 'scanner' && session && (
         <Scanner onBack={() => setPage('admin')} />
       )}
+
+      <ChatBot />
+      
     </div>
   );
 }
