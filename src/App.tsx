@@ -14,6 +14,8 @@ import MiReserva from '@/components/MiReserva';
 import FAQ from '@/components/FAQ';
 import AboutSection from '@/components/AboutSection';
 import HowToBuy from "@/components/HowToBuy"
+import ChatBot from "@/components/ChatBot"
+
 
 import { supabase } from '@/lib/supabaseClient';
 
