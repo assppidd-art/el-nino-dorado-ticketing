@@ -17,21 +17,31 @@ export default function ChatBot() {
 
     const userMessage = input;
     setInput('');
+    
+    // Guardamos el mensaje del usuario en el historial
     setMessages(prev => [...prev, { role: 'user', text: userMessage }]);
     setLoading(true);
 
     try {
-      // Creamos un controlador para el tiempo de espera
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 segundos máximo
+      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 segundos
 
-      // Llamamos a nuestra Edge Function segura en Supabase con el límite de tiempo
+      // Preparamos el historial de los últimos 10 mensajes para enviarlo a la IA
+      // (Incluimos el mensaje nuevo que acabamos de enviar)
+      const historialParaIA = messages.slice(-9).concat({ role: 'user', text: userMessage }).map(msg => ({
+        role: msg.role === 'user' ? 'user' : 'model', // Gemini usa 'model' en vez de 'bot'
+        text: msg.text
+      }));
+
       const { data, error } = await supabase.functions.invoke('chat-gemini-ts', {
-        body: { prompt: userMessage },
+        body: { 
+          prompt: userMessage,
+          history: historialParaIA // 👈 Enviamos la memoria
+        },
         signal: controller.signal
       });
 
-      clearTimeout(timeoutId); // Limpiamos el temporizador si responde a tiempo
+      clearTimeout(timeoutId);
 
       if (error) throw error;
 
@@ -42,15 +52,11 @@ export default function ChatBot() {
 
     } catch (err: any) {
       console.error(err);
-      // Personalizamos el mensaje si fue por tardar demasiado (AbortError)
       const errorMsg = err.name === 'AbortError' 
         ? 'La conexión tardó demasiado. Por favor, intenta de nuevo.' 
         : 'Lo siento, hubo un error de conexión. Por favor, intenta de nuevo o escríbenos por WhatsApp.';
 
-      setMessages(prev => [...prev, { 
-        role: 'bot', 
-        text: errorMsg 
-      }]);
+      setMessages(prev => [...prev, { role: 'bot', text: errorMsg }]);
     } finally {
       setLoading(false);
     }
