@@ -52,20 +52,26 @@ export default function Hero({ onBuyClick }: HeroProps) {
             <div className="sm:col-span-2 flex items-center justify-center gap-2 py-4"><Loader2 className="h-5 w-5 text-gold-300 animate-spin" /><span className="font-body text-sm text-midnight-200">Cargando disponibilidad...</span></div>
           ) : error ? (
             <div className="sm:col-span-2 py-4"><p className="font-body text-sm text-red-300">{error}</p></div>
-          ) : (
+                    ) : (
             zones.map((zone) => (
               <div key={zone.id} className="rounded-2xl glass-card p-4 text-left">
                 <div className="flex items-center justify-between mb-2">
                   <span className="font-display text-base font-semibold text-gold-200">{zone.name}</span>
-                  <span className="font-body text-sm text-midnight-200"><span className="font-bold text-gold-300">{zone.available_seats}</span> disponibles</span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-midnight-700">
-                  <div className="h-full gold-gradient rounded-full transition-all" style={{ width: `${(zone.available_seats / zone.capacity) * 100}%` }} />
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  <div className="bg-midnight-900/50 p-2 rounded-lg">
+                    <p className="text-[10px] text-midnight-400 uppercase">Sábado</p>
+                    <p className="text-sm font-bold text-gold-300">{zone.available_sat} disp.</p>
+                  </div>
+                  <div className="bg-midnight-900/50 p-2 rounded-lg">
+                    <p className="text-[10px] text-midnight-400 uppercase">Domingo</p>
+                    <p className="text-sm font-bold text-gold-300">{zone.available_sun} disp.</p>
+                  </div>
                 </div>
-                <p className="mt-1.5 font-body text-xs text-midnight-400">de {zone.capacity} asientos totales</p>
               </div>
             ))
           )}
+          
         </div>
 
         <div className="mx-auto mt-8 max-w-xl rounded-2xl glass-card p-5 animate-fade-in-up" style={{ animationDelay: '0.45s' }}>
