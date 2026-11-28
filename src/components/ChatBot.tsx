@@ -21,10 +21,17 @@ export default function ChatBot() {
     setLoading(true);
 
     try {
-      // Llamamos a nuestra Edge Function segura en Supabase
+      // Creamos un controlador para el tiempo de espera
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 segundos máximo
+
+      // Llamamos a nuestra Edge Function segura en Supabase con el límite de tiempo
       const { data, error } = await supabase.functions.invoke('chat-gemini-ts', {
         body: { prompt: userMessage },
+        signal: controller.signal
       });
+
+      clearTimeout(timeoutId); // Limpiamos el temporizador si responde a tiempo
 
       if (error) throw error;
 
@@ -33,11 +40,16 @@ export default function ChatBot() {
         text: data.text 
       }]);
 
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      // Personalizamos el mensaje si fue por tardar demasiado (AbortError)
+      const errorMsg = err.name === 'AbortError' 
+        ? 'La conexión tardó demasiado. Por favor, intenta de nuevo.' 
+        : 'Lo siento, hubo un error de conexión. Por favor, intenta de nuevo o escríbenos por WhatsApp.';
+
       setMessages(prev => [...prev, { 
         role: 'bot', 
-        text: 'Lo siento, hubo un error de conexión. Por favor, intenta de nuevo o escríbenos por WhatsApp.' 
+        text: errorMsg 
       }]);
     } finally {
       setLoading(false);
