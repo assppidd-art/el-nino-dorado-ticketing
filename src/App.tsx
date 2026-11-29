@@ -16,9 +16,7 @@ import AboutSection from '@/components/AboutSection';
 import HowToBuy from "@/components/HowToBuy"
 import ChatBot from "@/components/ChatBot"
 
-
 import { supabase } from '@/lib/supabaseClient';
-
 
 type Page = 'home' | 'tickets' | 'admin' | 'login' | 'scanner' | 'mi-reserva';
 
@@ -44,31 +42,26 @@ function App() {
 
   // 🛡️ LÓGICA DE SEGURIDAD: Cerrar sesión por inactividad (20 minutos)
   useEffect(() => {
-    if (!session) return; // Si no hay sesión activa, no hace nada
+    if (!session) return;
 
     let timeoutId: ReturnType<typeof setTimeout>;
 
     const resetTimer = () => {
       clearTimeout(timeoutId);
-      // 20 minutos = 1,200,000 milisegundos
       timeoutId = setTimeout(() => {
         supabase.auth.signOut();
         alert('Por razones de seguridad, tu sesión se ha cerrado automáticamente tras 20 minutos de inactividad.');
       }, 1200000); 
     };
 
-    // Eventos que cuentan como "actividad" del usuario
     const activityEvents = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
 
-    // Iniciar el temporizador
     resetTimer();
 
-    // Reiniciar el temporizador cada vez que el usuario haga algo
     activityEvents.forEach(event => {
       window.addEventListener(event, resetTimer);
     });
 
-    // Limpiar el temporizador si el usuario cierra sesión o cambia de página
     return () => {
       clearTimeout(timeoutId);
       activityEvents.forEach(event => {
@@ -129,8 +122,8 @@ function App() {
       {page !== 'scanner' && (
         <>
           <Header onNavigate={navigate} currentPage={currentHeaderPage} />
-          {/* El botón de WhatsApp solo se muestra si NO estamos en el admin */}
-          {page !== 'admin' && <WhatsAppButton />}
+          {/* El botón de WhatsApp solo se muestra si NO estamos en el admin ni en el escáner */}
+          {page !== 'admin' && page !== 'scanner' && <WhatsAppButton />}
         </>
       )}
 
@@ -161,7 +154,10 @@ function App() {
         <Scanner onBack={() => setPage('admin')} />
       )}
 
-      <ChatBot />
+      {/* 👇 El ChatBot SOLO se muestra si NO estamos en admin, scanner o login */}
+      {page !== 'admin' && page !== 'scanner' && page !== 'login' && (
+        <ChatBot />
+      )}
       
     </div>
   );
