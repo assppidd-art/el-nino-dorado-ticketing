@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Star, Lock, Mail, ArrowLeft, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
+// 👇 1. IMPORTAMOS CLOUDFLARE TURNSTILE
+import Turnstile from 'react-turnstile';
 
 interface LoginProps {
   onBack: () => void;
@@ -12,10 +14,20 @@ export default function Login({ onBack }: LoginProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  
+  // 👇 2. ESTADO PARA GUARDAR EL TOKEN DEL CAPTCHA
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    // Validamos que el CAPTCHA se haya completado
+    if (!captchaToken) {
+      setError('Por favor, completa la verificación de seguridad (CAPTCHA).');
+      return;
+    }
+
     setLoading(true);
 
     // Limpiamos los datos para evitar errores por espacios en blanco
@@ -25,11 +37,22 @@ export default function Login({ onBack }: LoginProps) {
     const { error: signInError } = await supabase.auth.signInWithPassword({
       email: cleanEmail,
       password: cleanPassword,
+      options: {
+        // 👇 3. LE PASAMOS EL TOKEN A SUPABASE
+        captchaToken: captchaToken,
+      },
     });
 
     if (signInError) {
       console.error('Error de login:', signInError);
-      setError('Correo o contraseña incorrectos. Verifica tus credenciales.');
+      // Si el error es por el CAPTCHA, mostramos un mensaje específico
+      if (signInError.message.includes('captcha')) {
+         setError('Verificación de seguridad fallida o expirada. Intenta de nuevo.');
+         // Reseteamos el token para que se vuelva a validar
+         setCaptchaToken(null); 
+      } else {
+         setError('Correo o contraseña incorrectos. Verifica tus credenciales.');
+      }
       setLoading(false);
       return;
     }
@@ -108,6 +131,15 @@ export default function Login({ onBack }: LoginProps) {
                   {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
               </div>
+            </div>
+
+            {/* 👇 4. WIDGET DEL CAPTCHA DE CLOUDFLARE */}
+            <div className="flex justify-center my-4">
+              <Turnstile
+                sitekey="0x4AAAAAAAGX3d-jZiTKVcjMz" // ⚠️ REEMPLAZA ESTO CON TU SITE KEY REAL
+                onVerify={(token) => setCaptchaToken(token)}
+                onExpire={() => setCaptchaToken(null)}
+              />
             </div>
 
             <button
