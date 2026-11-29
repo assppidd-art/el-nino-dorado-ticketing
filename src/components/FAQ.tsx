@@ -66,3 +66,8 @@ export default function FAQ() {
     </section>
   );
 }
+
+  {
+    question: "¿Puedo comprar sin usar la página web?",
+    answer: "¡Claro que sí! Si prefieres que te ayudemos con el proceso, puedes escribirnos directamente a nuestro WhatsApp. Solo tienes que enviarnos los datos de los asistentes y tu comprobante de pago, y nosotros generamos tus entradas con el código QR y te las enviamos por el mismo chat."
+  },
