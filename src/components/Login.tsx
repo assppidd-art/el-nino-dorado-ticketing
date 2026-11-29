@@ -136,7 +136,7 @@ export default function Login({ onBack }: LoginProps) {
             {/* 👇 4. WIDGET DEL CAPTCHA DE CLOUDFLARE */}
             <div className="flex justify-center my-4">
               <Turnstile
-                sitekey="0x4AAAAAAAGX3d-jZiTKVcjMz" // ⚠️ REEMPLAZA ESTO CON TU SITE KEY REAL
+                sitekey="0x4AAAAAAGX3dywUTZfVLzRY8J-aH6hRVyk" // ⚠️ 
                 onVerify={(token) => setCaptchaToken(token)}
                 onExpire={() => setCaptchaToken(null)}
               />
