@@ -24,7 +24,13 @@ export default function FAQ() {
     {
       q: '¿Hay reembolsos?',
       a: 'No se realizan reembolsos de dinero, pero si no puedes asistir, puedes transferir tu entrada a otra persona notificándonos previamente.'
-    }
+    },
+
+      {
+    question: "¿Puedo comprar sin usar la página web?",
+    answer: "¡Claro que sí! Si prefieres que te ayudemos con el proceso, puedes escribirnos directamente a nuestro WhatsApp. Solo tienes que enviarnos los datos de los asistentes y tu comprobante de pago, y nosotros generamos tus entradas con el código QR y te las enviamos por el mismo chat."
+  }
+  
   ];
 
   return (
