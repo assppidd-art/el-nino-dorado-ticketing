@@ -44,8 +44,14 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     }
     setOrders((ordersData as OrderRow[]) || []);
 
-    const { data: zonesData } = await supabase.from('zones').select('*');
-    if (zonesData) setZones(zonesData as ZoneRow[]);
+    const { data: zonesData } = await supabase.from('zones').select('*').order('name');
+    if (zonesData && zonesData.length > 0) {
+      const typedZones = zonesData as ZoneRow[];
+      setZones(typedZones);
+      setManualData((prev) =>
+        typedZones.some((z) => z.id === prev.zone_id) ? prev : { ...prev, zone_id: typedZones[0].id }
+      );
+    }
 
     setLoading(false);
   }, []);
@@ -84,23 +90,18 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
 
   const chartData = useMemo(() => {
     const approved = orders.filter((r) => r.status === 'Aprobado');
-    
-    const platea = approved.reduce((sum, r) => {
-      let q = 0;
-      if (r.zone_id_sat === 1) q += r.qty_saturday || 0;
-      if (r.zone_id_sun === 1) q += r.qty_sunday || 0;
-      return sum + q;
-    }, 0);
+    const colors = ['#fbbf24', '#c89e62', '#38bdf8', '#34d399'];
 
-    const balcon = approved.reduce((sum, r) => {
-      let q = 0;
-      if (r.zone_id_sat === 2) q += r.qty_saturday || 0;
-      if (r.zone_id_sun === 2) q += r.qty_sunday || 0;
-      return sum + q;
-    }, 0);
-
-    return [{ zone: 'Platea', tickets: platea, fill: '#fbbf24' }, { zone: 'Balcón', tickets: balcon, fill: '#c89e62' }];
-  }, [orders]);
+    return zones.map((zone, idx) => {
+      const tickets = approved.reduce((sum, r) => {
+        let q = 0;
+        if (r.zone_id_sat === zone.id) q += r.qty_saturday || 0;
+        if (r.zone_id_sun === zone.id) q += r.qty_sunday || 0;
+        return sum + q;
+      }, 0);
+      return { zone: zone.name, tickets, fill: colors[idx % colors.length] };
+    });
+  }, [orders, zones]);
 
   const confirmApprove = async () => {
     if (!approvingOrder) return;
@@ -151,9 +152,13 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     setManualAttendees(newAtt);
   };
 
+  const updateManualAttendee = (index: number, field: keyof Attendee, value: string | boolean) => {
+    setManualAttendees((prev) => prev.map((att, i) => (i === index ? { ...att, [field]: value } : att)));
+  };
+
   const submitManualSale = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (manualAttendees.some(a => !a.name || !a.cedula)) {
+    if (manualAttendees.some(a => !a.name.trim() || !a.cedula.trim())) {
       toast.error('Debes llenar los datos de todos los asistentes.');
       return;
     }
@@ -162,9 +167,12 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     const totalBs = manualData.quantity * PREVENTA_PRICE;
 
     const formattedManualAttendees = manualAttendees.map(att => ({
-      name: att.name,
-      cedula: att.isChild ? `Edad: ${att.cedula}` : att.cedula
+      name: att.name.trim(),
+      cedula: att.isChild ? `Edad: ${att.cedula.trim()}` : att.cedula.trim()
     }));
+
+    let cleanManualPhone = manualData.phone.replace(/\D/g, '');
+    if (cleanManualPhone.startsWith('0')) cleanManualPhone = '58' + cleanManualPhone.substring(1);
 
     const isSat = manualData.event_date.includes('Sábado');
     const qtySat = isSat ? manualData.quantity : 0;
@@ -173,7 +181,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     const { data, error: insertError } = await supabase.from('orders').insert({
       customer_name: manualData.name,
       customer_id_number: manualData.cedula,
-      customer_phone: manualData.phone || '0000000000',
+      customer_phone: cleanManualPhone || '0000000000',
       customer_email: manualData.email || `taquilla_${Date.now()}@teatro.com`,
       zone_id: manualData.zone_id,
       quantity: manualData.quantity,
@@ -290,14 +298,24 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
     toast.success(`CSV (${exportDay}) descargado correctamente.`);
   };
 
+  const formatWhatsAppPhone = (phone: string | null | undefined): string | null => {
+    if (!phone) return null;
+    let clean = phone.replace(/\D/g, '');
+    if (!clean || /^0+$/.test(clean) || clean.length < 10) return null;
+    if (clean.startsWith('0')) clean = '58' + clean.substring(1);
+    return clean;
+  };
+
   const getReminderWhatsAppLink = (order: OrderRow) => {
-    const clean = order.customer_phone.replace(/\D/g, '');
+    const clean = formatWhatsAppPhone(order.customer_phone);
+    if (!clean) return null;
     const message = `¡Hola ${order.customer_name}! 👋 Te recordamos que tu entrada para "El Niño Dorado" es el *${order.event_date}* a las *4:00 PM* en Teatrex El Bosque. 🎭 Por favor, ten a la mano tu código QR para agilizar tu entrada. ¡Te esperamos!`;
     return `https://wa.me/${clean}?text=${encodeURIComponent(message)}`;
   };
 
   const getContactWhatsAppLink = (order: OrderRow) => {
-    const clean = order.customer_phone.replace(/\D/g, '');
+    const clean = formatWhatsAppPhone(order.customer_phone);
+    if (!clean) return null;
     const text = encodeURIComponent(`Hola ${order.customer_name}, te saludamos del grupo teatral Octava Estrella.`);
     return `https://wa.me/${clean}?text=${text}`;
   };
@@ -398,7 +416,9 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                   
                   <Td>
                     <div className="flex gap-2">
-                      <a href={getContactWhatsAppLink(r)} target="_blank" rel="noreferrer" title="Contactar" className="p-1.5 bg-green-500/10 text-green-400 rounded-lg hover:bg-green-500/20"><Phone className="h-4 w-4" /></a>
+                      {getContactWhatsAppLink(r) && (
+                        <a href={getContactWhatsAppLink(r)!} target="_blank" rel="noreferrer" title="Contactar" className="p-1.5 bg-green-500/10 text-green-400 rounded-lg hover:bg-green-500/20"><Phone className="h-4 w-4" /></a>
+                      )}
                       <a href={`mailto:${r.customer_email}`} className="p-1.5 bg-blue-500/10 text-blue-400 rounded-lg hover:bg-blue-500/20"><Mail className="h-4 w-4" /></a>
                     </div>
                   </Td>
@@ -460,13 +480,15 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                   </p>
                 )}
                 <div className="border-t border-midnight-700 my-2 pt-2 flex justify-between items-center">
-                  <span className="text-midnight-400">Total:</span> <span className="text-gold-300 font-bold">{r.total_bs.toLocaleString('es-VE')} Bs.</span>
+                  <span className="text-midnight-400">Total:</span> <span className="text-gold-300 font-bold">{(r.total_bs || 0).toLocaleString('es-VE')} Bs.</span>
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => setViewingReceipt(r)} className="flex-1 flex justify-center items-center gap-2 py-2 bg-midnight-700/50 rounded-lg text-sm text-midnight-200"><Eye className="h-4 w-4" /> Comprobante</button>
-                <a href={getContactWhatsAppLink(r)} target="_blank" rel="noreferrer" className="flex justify-center items-center p-2 bg-green-500/10 text-green-400 rounded-lg"><Phone className="h-4 w-4" /></a>
+                {getContactWhatsAppLink(r) && (
+                  <a href={getContactWhatsAppLink(r)!} target="_blank" rel="noreferrer" className="flex justify-center items-center p-2 bg-green-500/10 text-green-400 rounded-lg"><Phone className="h-4 w-4" /></a>
+                )}
                 <a href={`mailto:${r.customer_email}`} className="flex justify-center items-center p-2 bg-blue-500/10 text-blue-400 rounded-lg"><Mail className="h-4 w-4" /></a>
               </div>
 
@@ -516,19 +538,22 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
               ) : (
                 approvedOrders.map((order) => {
                   const isSent = sentReminders.includes(order.id);
+                  const reminderUrl = getReminderWhatsAppLink(order);
                   return (
                     <div key={order.id} className={`flex items-center justify-between p-3 rounded-xl border transition-colors ${isSent ? 'bg-green-500/10 border-green-500/30' : 'bg-midnight-800 border-midnight-600'}`}>
                       <div>
                         <p className="font-bold text-midnight-50 text-sm">{order.customer_name}</p>
-                        <p className="text-[10px] text-midnight-300">{order.event_date} | {order.customer_phone}</p>
+                        <p className="text-[10px] text-midnight-300">{order.event_date} | {reminderUrl ? order.customer_phone : 'Sin teléfono'}</p>
                       </div>
-                      {isSent ? (
+                      {!reminderUrl ? (
+                        <span className="text-midnight-400 text-xs px-3 py-2">Sin teléfono</span>
+                      ) : isSent ? (
                         <span className="flex items-center gap-1 text-green-400 text-xs font-bold px-3 py-2">
                           <CheckCircle2 className="h-4 w-4" /> Enviado
                         </span>
                       ) : (
                         <a 
-                          href={getReminderWhatsAppLink(order)} 
+                          href={reminderUrl} 
                           target="_blank" 
                           rel="noreferrer"
                           onClick={() => handleSendReminder(order.id)}
@@ -569,7 +594,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                     Sábado 23 de Enero - {getZoneName(viewingReceipt.zone_id_sat)}
                   </p>
                   <ul className="space-y-1 text-sm text-midnight-200">
-                    {viewingReceipt.attendees.slice(0, viewingReceipt.qty_saturday).map((att, i) => (
+                    {(viewingReceipt.attendees || []).slice(0, viewingReceipt.qty_saturday || 0).map((att, i) => (
                       <li key={i} className="flex justify-between border-b border-midnight-700/50 pb-1 last:border-0">
                         <span>{i + 1}. {att.name}</span>
                         <span className="text-midnight-400">{att.cedula}</span>
@@ -585,7 +610,7 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                     Domingo 24 de Enero - {getZoneName(viewingReceipt.zone_id_sun)}
                   </p>
                   <ul className="space-y-1 text-sm text-midnight-200">
-                    {viewingReceipt.attendees.slice(viewingReceipt.qty_saturday).map((att, i) => (
+                    {(viewingReceipt.attendees || []).slice(viewingReceipt.qty_saturday || 0).map((att, i) => (
                       <li key={i} className="flex justify-between border-b border-midnight-700/50 pb-1 last:border-0">
                         <span>{i + 1}. {att.name}</span>
                         <span className="text-midnight-400">{att.cedula}</span>
@@ -657,6 +682,11 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                 <input required value={manualData.cedula} onChange={e => setManualData({...manualData, cedula: e.target.value.replace(/[^0-9VvEe-]/g, '')})} placeholder="Ej: V-12345678" className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1" />
               </div>
             </div>
+
+            <div>
+              <label className="text-xs text-midnight-200">Teléfono (Opcional)</label>
+              <input type="tel" value={manualData.phone} onChange={e => setManualData({...manualData, phone: e.target.value.replace(/[^0-9+]/g, '')})} placeholder="Ej: 04121234567" className="w-full rounded-lg bg-midnight-800 p-2 text-sm text-white mt-1" />
+            </div>
             
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -697,16 +727,14 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                 {manualAttendees.map((att, i) => (
                   <div key={i} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input placeholder={`Nombre Asist. ${i+1}`} required value={att.name} onChange={e => {
-                      const newAtt = [...manualAttendees]; 
-                      newAtt[i].name = e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''); 
-                      setManualAttendees(newAtt);
+                      updateManualAttendee(i, 'name', e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''));
                     }} className="w-full rounded-lg bg-midnight-900 p-2 text-xs text-white" />
                     
                     <div className="flex gap-2">
                       <select
                         value={att.isChild ? 'edad' : 'cedula'}
                         onChange={e => {
-                          const newAtt = [...manualAttendees]; newAtt[i].isChild = e.target.value === 'edad'; setManualAttendees(newAtt);
+                          updateManualAttendee(i, 'isChild', e.target.value === 'edad');
                         }}
                         className="w-1/3 rounded-lg bg-midnight-900 p-2 text-xs text-white"
                       >
@@ -718,12 +746,10 @@ export default function AdminPanel({ onLogout, onNavigateToScanner }: AdminPanel
                         required 
                         value={att.cedula} 
                         onChange={e => {
-                          const newAtt = [...manualAttendees]; 
                           const valorLimpio = att.isChild 
                             ? e.target.value.replace(/[^0-9]/g, '') 
                             : e.target.value.replace(/[^0-9VvEe-]/g, '');
-                          newAtt[i].cedula = valorLimpio; 
-                          setManualAttendees(newAtt);
+                          updateManualAttendee(i, 'cedula', valorLimpio);
                         }} 
                         className="w-2/3 rounded-lg bg-midnight-900 p-2 text-xs text-white" 
                       />
