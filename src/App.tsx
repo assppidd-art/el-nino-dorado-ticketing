@@ -123,7 +123,7 @@ function App() {
         <>
           <Header onNavigate={navigate} currentPage={currentHeaderPage} />
           {/* El botón de WhatsApp solo se muestra si NO estamos en el admin ni en el escáner */}
-          {page !== 'admin' && page !== 'scanner' && <WhatsAppButton />}
+          {page !== 'admin' && <WhatsAppButton />}
         </>
       )}
 

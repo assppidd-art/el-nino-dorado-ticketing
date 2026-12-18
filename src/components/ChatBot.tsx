@@ -22,10 +22,9 @@ export default function ChatBot() {
     setMessages(prev => [...prev, { role: 'user', text: userMessage }]);
     setLoading(true);
 
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 segundos
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
+    try {
       // Preparamos el historial de los últimos 10 mensajes para enviarlo a la IA
       // (Incluimos el mensaje nuevo que acabamos de enviar)
       const historialParaIA = messages.slice(-9).concat({ role: 'user', text: userMessage }).map(msg => ({
@@ -33,15 +32,23 @@ export default function ChatBot() {
         text: msg.text
       }));
 
-      const { data, error } = await supabase.functions.invoke('chat-gemini-ts', {
-        body: { 
-          prompt: userMessage,
-          history: historialParaIA // 👈 Enviamos la memoria
-        },
-        signal: controller.signal
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          const timeoutError = new Error('Request timeout');
+          timeoutError.name = 'AbortError';
+          reject(timeoutError);
+        }, 15000); // 15 segundos
       });
 
-      clearTimeout(timeoutId);
+      const { data, error } = await Promise.race([
+        supabase.functions.invoke('chat-gemini-ts', {
+          body: { 
+            prompt: userMessage,
+            history: historialParaIA // 👈 Enviamos la memoria
+          }
+        }),
+        timeoutPromise
+      ]);
 
       if (error) throw error;
 
@@ -58,6 +65,7 @@ export default function ChatBot() {
 
       setMessages(prev => [...prev, { role: 'bot', text: errorMsg }]);
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
   };
