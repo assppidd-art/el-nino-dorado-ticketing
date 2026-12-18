@@ -27,7 +27,7 @@ export default function SocialSection() {
       name: 'Correo',
       icon: Mail,
       // Se agregó "mailto:" para que abra la app de correo
-      url: 'mailto: grupoteatraloctavaestrella@gmail.com', 
+      url: 'mailto:grupoteatraloctavaestrella@gmail.com', 
       color: 'hover:text-gold-300 hover:border-gold-400/50 hover:bg-gold-500/10',
       label: 'Escríbenos'
     }
