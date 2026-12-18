@@ -81,7 +81,7 @@ export default function AboutSection() {
                   { persona: 'José Briceño', rol: 'Diseño Sonoro y Música Original' },
                   { persona: 'Dulcimar Guarepe', rol: 'Coreografías' },
                   { persona: 'Grupo Teatral Octava Estrella', rol: 'Producción General y Escenografía' },
-                  { persona: 'Sara Rodríguez', rol: 'Asistente de Dirección' },
+                  { persona: 'Sara Rodríguez', rol: 'Diseño y Desarrollo Web' },
                   { persona: 'Daniel Ferb', rol: 'Dramaturgia y Dirección General' },
                 ].map((item, i) => (
                   <li key={i} className="flex justify-between items-center text-sm border-b border-midnight-700/30 pb-2 last:border-0 last:pb-0">
