@@ -30,6 +30,13 @@ export default function SocialSection() {
       url: 'mailto:grupoteatraloctavaestrella@gmail.com', 
       color: 'hover:text-gold-300 hover:border-gold-400/50 hover:bg-gold-500/10',
       label: 'Escríbenos'
+    },
+    {
+      name: 'Canal de WhatsApp',
+      icon: WhatsApp,
+      url: 'https://whatsapp.com/channel/0029Vaa0bgP002TCNxe8422l', 
+      color: 'hover:text-gold-300 hover:border-gold-400/50 hover:bg-gold-500/10',
+      label: 'Únete'
     }
   ];
 
