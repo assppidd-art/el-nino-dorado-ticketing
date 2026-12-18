@@ -5,24 +5,61 @@ import { type OrderRow } from '@/types';
 
 interface MiReservaProps { onBack: () => void; }
 
+type PublicOrderSummary = Pick<OrderRow, 'id' | 'customer_name' | 'quantity' | 'event_date' | 'status' | 'created_at'>;
+
 export default function MiReserva({ onBack }: MiReservaProps) {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
-  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [orders, setOrders] = useState<PublicOrderSummary[]>([]);
   const [searched, setSearched] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!query) return;
+    const cleanQuery = query.trim();
+    if (!cleanQuery) return;
+
+    setValidationError(null);
+
+    const isEmail = cleanQuery.includes('@');
+    if (!isEmail) {
+      const digits = cleanQuery.replace(/\D/g, '');
+      if (digits.length < 5) {
+        setValidationError('Por favor, ingresa tu cédula completa o tu correo electrónico exacto.');
+        setOrders([]);
+        setSearched(false);
+        return;
+      }
+    }
+
     setLoading(true);
     setSearched(true);
 
-    // Buscamos por email o cédula
-    const { data: ordersData, error } = await supabase
+    let dbQuery = supabase
       .from('orders')
-      .select('*')
-      .or(`customer_email.ilike.%${query}%,customer_id_number.ilike.%${query}%`)
-      .order('created_at', { ascending: false });
+      .select('id, customer_name, quantity, event_date, status, created_at');
+
+    if (isEmail) {
+      dbQuery = dbQuery.eq('customer_email', cleanQuery.toLowerCase());
+    } else {
+      const digits = cleanQuery.replace(/\D/g, '');
+      const candidates = Array.from(
+        new Set([
+          cleanQuery,
+          cleanQuery.toUpperCase(),
+          digits,
+          `V-${digits}`,
+          `v-${digits}`,
+          `E-${digits}`,
+          `e-${digits}`,
+          `V${digits}`,
+          `E${digits}`,
+        ])
+      );
+      dbQuery = dbQuery.in('customer_id_number', candidates);
+    }
+
+    const { data: ordersData, error } = await dbQuery.order('created_at', { ascending: false });
 
     if (error || !ordersData) {
       setOrders([]);
@@ -30,7 +67,7 @@ export default function MiReserva({ onBack }: MiReservaProps) {
       return;
     }
 
-    setOrders(ordersData as OrderRow[]);
+    setOrders(ordersData as PublicOrderSummary[]);
     setLoading(false);
   };
 
@@ -58,6 +95,12 @@ export default function MiReserva({ onBack }: MiReservaProps) {
             {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Search className="h-5 w-5" />}
           </button>
         </form>
+
+        {validationError && (
+          <div className="mb-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 text-center">
+            {validationError}
+          </div>
+        )}
 
         {loading && <div className="text-center text-gold-300">Buscando...</div>}
 
