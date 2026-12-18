@@ -7,7 +7,7 @@ interface ScannerProps { onBack: () => void; }
 
 export default function Scanner({ onBack }: ScannerProps) {
   // Ahora guardamos el nombre del asistente y la zona
-  const [scanResult, setScanResult] = useState<null | { status: 'ok' | 'used' | 'invalid', name?: string, zone?: string }>(null);
+  const [scanResult, setScanResult] = useState<null | { status: 'ok' | 'used' | 'invalid' | 'error', name?: string, zone?: string }>(null);
   const [scanning, setScanning] = useState(true);
 
   useEffect(() => {
@@ -43,8 +43,24 @@ export default function Scanner({ onBack }: ScannerProps) {
         return;
       }
 
-      // Marcamos como usado
-      await supabase.from('tickets').update({ is_used: true }).eq('id', data.id);
+      // Marcamos como usado de forma atómica (solo si sigue sin usarse) y validamos errores
+      const { data: updatedRows, error: updateError } = await supabase
+        .from('tickets')
+        .update({ is_used: true })
+        .eq('id', data.id)
+        .eq('is_used', false)
+        .select('id');
+
+      if (updateError) {
+        setScanResult({ status: 'error', name: data.attendee_name, zone: zoneName });
+        return;
+      }
+
+      if (!updatedRows || updatedRows.length === 0) {
+        setScanResult({ status: 'used', name: data.attendee_name, zone: zoneName });
+        return;
+      }
+
       setScanResult({ status: 'ok', name: data.attendee_name, zone: zoneName });
     }
 
@@ -100,6 +116,16 @@ export default function Scanner({ onBack }: ScannerProps) {
               <AlertCircle className="h-24 w-24 text-red-500 mx-auto mb-4" />
               <h2 className="text-2xl font-bold text-red-500 mb-2">Entrada Inválida</h2>
               <p className="text-white text-sm">Este código no existe en el sistema o es falso.</p>
+            </div>
+          )}
+
+          {scanResult?.status === 'error' && (
+            <div className="bg-amber-500/10 border-2 border-amber-500 rounded-3xl p-8 text-center w-full">
+              <AlertCircle className="h-24 w-24 text-amber-400 mx-auto mb-4" />
+              <h2 className="text-2xl font-bold text-amber-400 mb-2">Error al Registrar</h2>
+              <p className="text-white text-sm">No se pudo marcar la entrada como usada en el sistema. Verifica tu conexión e intenta escanearla de nuevo.</p>
+              {scanResult.name && <p className="text-midnight-300 font-bold text-lg mt-2">{scanResult.name}</p>}
+              {scanResult.zone && <p className="text-midnight-400 text-sm mt-1">Zona: {scanResult.zone}</p>}
             </div>
           )}
 
