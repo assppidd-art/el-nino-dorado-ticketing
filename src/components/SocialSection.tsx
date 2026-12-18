@@ -1,4 +1,4 @@
-import { Instagram, Facebook, Music2, Mail, Sparkles } from 'lucide-react';
+import { Instagram, Facebook, Music2, Mail, Sparkles, a } from 'lucide-react';
 
 export default function SocialSection() {
   const socials = [
@@ -33,7 +33,7 @@ export default function SocialSection() {
     },
     {
       name: 'Canal de WhatsApp',
-      icon: WhatsApp,
+      icon: a,
       url: 'https://whatsapp.com/channel/0029Vaa0bgP002TCNxe8422l', 
       color: 'hover:text-gold-300 hover:border-gold-400/50 hover:bg-gold-500/10',
       label: 'Únete'
