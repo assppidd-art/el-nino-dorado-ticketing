@@ -23,12 +23,15 @@ export default function TicketForm({ onBack }: TicketFormProps) {
   const [loading, setLoading] = useState(false);
   const [zonesLoading, setZonesLoading] = useState(true);
   const [form, setForm] = useState({ name: '', cedula: '', phone: '', email: '' });
-  const [attendees, setAttendees] = useState<Attendee[]>([]);
+  const [attendeesSat, setAttendeesSat] = useState<Attendee[]>([{ name: '', cedula: '', isChild: false }]);
+  const [attendeesSun, setAttendeesSun] = useState<Attendee[]>([{ name: '', cedula: '', isChild: false }]);
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const qtySatActive = isSaturday ? qtySaturday : 0;
   const qtySunActive = isSunday ? qtySunday : 0;
+  const activeZoneSat = isSaturday ? selectedZoneSat : null;
+  const activeZoneSun = isSunday ? selectedZoneSun : null;
   const totalQuantity = qtySatActive + qtySunActive;
   const total = totalQuantity * PREVENTA_PRICE;
   const isCash = paymentMethod === 'Efectivo';
@@ -42,30 +45,39 @@ export default function TicketForm({ onBack }: TicketFormProps) {
     fetchZones();
   }, []);
 
-  useEffect(() => {
-    const newAttendees = [...attendees];
-    if (totalQuantity > newAttendees.length) {
-      for (let i = newAttendees.length; i < totalQuantity; i++) newAttendees.push({ name: '', cedula: '', isChild: false });
-    } else {
-      newAttendees.splice(totalQuantity);
+  const resizeAttendees = (prev: Attendee[], targetLen: number): Attendee[] => {
+    if (targetLen === prev.length) return prev;
+    if (targetLen > prev.length) {
+      return [
+        ...prev,
+        ...Array.from({ length: targetLen - prev.length }, () => ({ name: '', cedula: '', isChild: false })),
+      ];
     }
-    setAttendees(newAttendees);
-  }, [totalQuantity]);
-
-  const updateAttendee = (index: number, field: keyof Attendee, value: any) => {
-    const newArr = [...attendees];
-    newArr[index][field] = value;
-    setAttendees(newArr);
+    return prev.slice(0, targetLen);
   };
 
-  const handleAutoFillFirstAttendee = (index: number) => {
+  useEffect(() => {
+    setAttendeesSat((prev) => resizeAttendees(prev, qtySaturday));
+  }, [qtySaturday]);
+
+  useEffect(() => {
+    setAttendeesSun((prev) => resizeAttendees(prev, qtySunday));
+  }, [qtySunday]);
+
+  const updateAttendee = (day: 'sat' | 'sun', index: number, field: keyof Attendee, value: string | boolean) => {
+    const setter = day === 'sat' ? setAttendeesSat : setAttendeesSun;
+    setter((prev) => prev.map((att, i) => (i === index ? { ...att, [field]: value } : att)));
+  };
+
+  const handleAutoFillFirstAttendee = (day: 'sat' | 'sun') => {
     if (!form.name || !form.cedula) {
       toast.error('Por favor, llena primero tu Nombre y Cédula en los Datos de Contacto.');
       return;
     }
-    updateAttendee(index, 'name', form.name);
-    updateAttendee(index, 'cedula', form.cedula);
-    updateAttendee(index, 'isChild', false);
+    const setter = day === 'sat' ? setAttendeesSat : setAttendeesSun;
+    setter((prev) =>
+      prev.map((att, i) => (i === 0 ? { ...att, name: form.name, cedula: form.cedula, isChild: false } : att))
+    );
   };
 
   const copyToClipboard = (text: string) => {
@@ -104,20 +116,25 @@ export default function TicketForm({ onBack }: TicketFormProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (isSaturday && !selectedZoneSat) { toast.error('Por favor, selecciona una zona para el Sábado.'); return; }
-    if (isSunday && !selectedZoneSun) { toast.error('Por favor, selecciona una zona para el Domingo.'); return; }
+    if (isSaturday && !activeZoneSat) { toast.error('Por favor, selecciona una zona para el Sábado.'); return; }
+    if (isSunday && !activeZoneSun) { toast.error('Por favor, selecciona una zona para el Domingo.'); return; }
     if (totalQuantity === 0) { toast.error('Debes seleccionar al menos una entrada.'); return; }
 
-    if (isSaturday && qtySaturday > (selectedZoneSat?.available_sat || 0)) {
-      toast.error(`Lo sentimos, solo quedan ${selectedZoneSat?.available_sat} asientos el Sábado en ${selectedZoneSat?.name}.`);
+    if (isSaturday && qtySaturday > (activeZoneSat?.available_sat || 0)) {
+      toast.error(`Lo sentimos, solo quedan ${activeZoneSat?.available_sat} asientos el Sábado en ${activeZoneSat?.name}.`);
       return;
     }
-    if (isSunday && qtySunday > (selectedZoneSun?.available_sun || 0)) {
-      toast.error(`Lo sentimos, solo quedan ${selectedZoneSun?.available_sun} asientos el Domingo en ${selectedZoneSun?.name}.`);
+    if (isSunday && qtySunday > (activeZoneSun?.available_sun || 0)) {
+      toast.error(`Lo sentimos, solo quedan ${activeZoneSun?.available_sun} asientos el Domingo en ${activeZoneSun?.name}.`);
       return;
     }
 
-    const invalidAttendee = attendees.find(a => !a.name || !a.cedula);
+    const activeAttendees = [
+      ...(isSaturday ? attendeesSat.slice(0, qtySaturday) : []),
+      ...(isSunday ? attendeesSun.slice(0, qtySunday) : []),
+    ];
+
+    const invalidAttendee = activeAttendees.find(a => !a.name.trim() || !a.cedula.trim());
     if (invalidAttendee) { toast.error('Debes llenar el nombre y cédula/edad de todas las entradas.'); return; }
 
     if (!isCash && !fileData) {
@@ -145,9 +162,9 @@ export default function TicketForm({ onBack }: TicketFormProps) {
     let cleanPhone = form.phone.replace(/\D/g, '');
     if (cleanPhone.startsWith('0')) cleanPhone = '58' + cleanPhone.substring(1);
 
-    const formattedAttendees = attendees.map(att => ({
-      name: att.name,
-      cedula: att.isChild ? `Edad: ${att.cedula}` : att.cedula
+    const formattedAttendees = activeAttendees.map(att => ({
+      name: att.name.trim(),
+      cedula: att.isChild ? `Edad: ${att.cedula.trim()}` : att.cedula.trim()
     }));
 
     let eventDateText = '';
@@ -160,7 +177,7 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       customer_id_number: form.cedula,
       customer_phone: cleanPhone,
       customer_email: form.email.toLowerCase(),
-      zone_id: selectedZoneSat?.id || selectedZoneSun?.id, 
+      zone_id: activeZoneSat?.id || activeZoneSun?.id, 
       quantity: totalQuantity,
       payment_method: paymentMethod,
       total_bs: total,
@@ -170,8 +187,8 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       event_date: eventDateText,
       qty_saturday: qtySatActive,
       qty_sunday: qtySunActive,
-      zone_id_sat: selectedZoneSat?.id || null,
-      zone_id_sun: selectedZoneSun?.id || null
+      zone_id_sat: activeZoneSat?.id || null,
+      zone_id_sun: activeZoneSun?.id || null
     });
 
     if (insertError) {
@@ -186,7 +203,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
   };
 
   if (submitted) {
-    // Construimos el mensaje de WhatsApp con los datos del cliente
     const whatsappMessage = encodeURIComponent(
       `Hola, acabo de hacer una reserva para "El Niño Dorado".\n\n` +
       `Nombre: ${form.name}\n` +
@@ -194,7 +210,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
       `Método de pago: ${paymentMethod}\n\n` +
       `${!isCash ? 'Aquí adjunto mi comprobante de pago.' : 'Pagaré en efectivo en taquilla.'}`
     );
-    // El número de teléfono del teatro (agregando el código de país 58)
     const whatsappLink = `https://wa.me/584242844384?text=${whatsappMessage}`;
 
     return (
@@ -212,7 +227,6 @@ export default function TicketForm({ onBack }: TicketFormProps) {
             </p>
 
             <div className="flex flex-col gap-3">
-              {/* BOTÓN DE WHATSAPP (Solo si no es efectivo) */}
               {!isCash && (
                 <a 
                   href={whatsappLink} 
@@ -334,64 +348,25 @@ export default function TicketForm({ onBack }: TicketFormProps) {
           <div className="rounded-2xl glass-card p-6 space-y-4">
             <h3 className="font-display text-lg font-semibold text-gold-200">Entradas y pago</h3>
             
-            {/* INVITADOS SÁBADO */}
-            {isSaturday && qtySaturday > 0 && (
-              <div className="pt-4 border-t border-midnight-600/30">
-                <p className="text-sm text-gold-200 mb-1 font-semibold flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4" /> Nombres de los asistentes para el Sábado
-                </p>
-                <p className="text-xs text-midnight-300 mb-3">
-                  Escribe el nombre y cédula de cada persona que entrará al teatro. (Si tú vas a entrar, <strong>inclúyete aquí</strong>).
-                </p>
-                <div className="space-y-3">
-                  {Array.from({ length: qtySaturday }).map((_, i) => (
-                    <div key={`sat-${i}`} className="flex flex-col gap-2 bg-midnight-900/40 p-3 rounded-xl border border-midnight-700/50">
-                      {i === 0 && (
-                        <div className="flex justify-end mb-1">
-                          <button type="button" onClick={() => handleAutoFillFirstAttendee(0)} className="text-[10px] bg-gold-500/20 text-gold-300 px-2 py-1 rounded hover:bg-gold-500/30 transition-colors">
-                            Copiar mis datos de contacto
-                          </button>
-                        </div>
-                      )}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
-                          <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={attendees[i]?.name || ''} onChange={(e) => updateAttendee(i, 'name', e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''))} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
-                        </div>
-                        <div className="flex gap-2">
-                          <select value={attendees[i]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(i, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
-                            <option value="cedula">C.I.</option>
-                            <option value="edad">Edad</option>
-                          </select>
-                          <input type="text" placeholder={attendees[i]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[i]?.cedula || ''} onChange={(e) => {
-                            const val = attendees[i]?.isChild ? e.target.value.replace(/[^0-9]/g, '') : e.target.value.replace(/[^0-9VvEe-]/g, '');
-                            updateAttendee(i, 'cedula', val);
-                          }} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* INVITADOS DOMINGO */}
-            {isSunday && qtySunday > 0 && (
-              <div className="pt-4 border-t border-midnight-600/30">
-                <p className="text-sm text-gold-200 mb-1 font-semibold flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4" /> Nombres de los asistentes para el Domingo
-                </p>
-                <p className="text-xs text-midnight-300 mb-3">
-                  Escribe el nombre y cédula de cada persona que entrará al teatro. (Si tú vas a entrar, <strong>inclúyete aquí</strong>).
-                </p>
-                <div className="space-y-3">
-                  {Array.from({ length: qtySunday }).map((_, i) => {
-                    const actualIndex = qtySaturday + i;
-                    return (
-                      <div key={`sun-${i}`} className="flex flex-col gap-2 bg-midnight-900/40 p-3 rounded-xl border border-midnight-700/50">
+            {/* INVITADOS SÁBADO Y DOMINGO */}
+            {[
+              { active: isSaturday, day: 'sat' as const, label: 'Sábado', count: qtySaturday, list: attendeesSat },
+              { active: isSunday, day: 'sun' as const, label: 'Domingo', count: qtySunday, list: attendeesSun },
+            ].map(({ active, day, label, count, list }) =>
+              active && count > 0 ? (
+                <div key={day} className="pt-4 border-t border-midnight-600/30">
+                  <p className="text-sm text-gold-200 mb-1 font-semibold flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4" /> Nombres de los asistentes para el {label}
+                  </p>
+                  <p className="text-xs text-midnight-300 mb-3">
+                    Escribe el nombre y cédula de cada persona que entrará al teatro. (Si tú vas a entrar, <strong>inclúyete aquí</strong>).
+                  </p>
+                  <div className="space-y-3">
+                    {Array.from({ length: count }).map((_, i) => (
+                      <div key={`${day}-${i}`} className="flex flex-col gap-2 bg-midnight-900/40 p-3 rounded-xl border border-midnight-700/50">
                         {i === 0 && (
                           <div className="flex justify-end mb-1">
-                            <button type="button" onClick={() => handleAutoFillFirstAttendee(actualIndex)} className="text-[10px] bg-gold-500/20 text-gold-300 px-2 py-1 rounded hover:bg-gold-500/30 transition-colors">
+                            <button type="button" onClick={() => handleAutoFillFirstAttendee(day)} className="text-[10px] bg-gold-500/20 text-gold-300 px-2 py-1 rounded hover:bg-gold-500/30 transition-colors">
                               Copiar mis datos de contacto
                             </button>
                           </div>
@@ -399,24 +374,24 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-gold-400 w-6">{i + 1}.</span>
-                            <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={attendees[actualIndex]?.name || ''} onChange={(e) => updateAttendee(actualIndex, 'name', e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''))} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
+                            <input type="text" placeholder={`Nombre Asistente ${i + 1}`} required value={list[i]?.name || ''} onChange={(e) => updateAttendee(day, i, 'name', e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''))} className="w-full rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
                           </div>
                           <div className="flex gap-2">
-                            <select value={attendees[actualIndex]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(actualIndex, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
+                            <select value={list[i]?.isChild ? 'edad' : 'cedula'} onChange={(e) => updateAttendee(day, i, 'isChild', e.target.value === 'edad')} className="w-1/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-2 py-2 text-sm text-midnight-50">
                               <option value="cedula">C.I.</option>
                               <option value="edad">Edad</option>
                             </select>
-                            <input type="text" placeholder={attendees[actualIndex]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={attendees[actualIndex]?.cedula || ''} onChange={(e) => {
-                              const val = attendees[actualIndex]?.isChild ? e.target.value.replace(/[^0-9]/g, '') : e.target.value.replace(/[^0-9VvEe-]/g, '');
-                              updateAttendee(actualIndex, 'cedula', val);
+                            <input type="text" placeholder={list[i]?.isChild ? "Ej: 5" : "Ej: V-12345678"} required value={list[i]?.cedula || ''} onChange={(e) => {
+                              const val = list[i]?.isChild ? e.target.value.replace(/[^0-9]/g, '') : e.target.value.replace(/[^0-9VvEe-]/g, '');
+                              updateAttendee(day, i, 'cedula', val);
                             }} className="w-2/3 rounded-lg border border-midnight-600/50 bg-midnight-800/50 px-3 py-2 text-sm text-midnight-50" />
                           </div>
                         </div>
                       </div>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : null
             )}
 
             <div className="pt-4 border-t border-midnight-600/30">
@@ -447,7 +422,19 @@ export default function TicketForm({ onBack }: TicketFormProps) {
 
             <div>
               <label className="text-sm text-midnight-100">Comprobante de pago {!isCash && '*'}</label>
-              <input ref={fileRef} type="file" accept="image/*" onChange={(e) => { if (e.target.files) { setFileName(e.target.files[0].name); setFileData(e.target.files[0]); } }} className="hidden" />
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    setFileName(file.name);
+                    setFileData(file);
+                  }
+                }}
+                className="hidden"
+              />
               <button type="button" onClick={() => fileRef.current?.click()} className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-midnight-500/50 bg-midnight-800/30 px-4 py-6 mt-1">
                 {fileName ? <span className="text-gold-200 text-sm">{fileName}</span> : <span className="text-midnight-200 text-sm">Subir comprobante</span>}
               </button>
@@ -462,9 +449,9 @@ export default function TicketForm({ onBack }: TicketFormProps) {
                 <span className="text-2xl font-bold text-gold-300">{total.toLocaleString('es-VE')} Bs.</span>
               </div>
               <div className="text-xs text-midnight-400 text-right">
-                {isSaturday && `Sábado (${qtySaturday} en ${selectedZoneSat?.name})`} 
+                {isSaturday && `Sábado (${qtySaturday} en ${selectedZoneSat?.name ?? 'sin zona'})`} 
                 {isSaturday && isSunday && ' + '} 
-                {isSunday && `Domingo (${qtySunday} en ${selectedZoneSun?.name})`}
+                {isSunday && `Domingo (${qtySunday} en ${selectedZoneSun?.name ?? 'sin zona'})`}
               </div>
             </div>
           )}
